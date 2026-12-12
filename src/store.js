@@ -32,7 +32,7 @@ export class Store {
     this.data.workouts ??= {};
     this.data.workouts[id] = record;
     const ids = Object.keys(this.data.workouts);
-    if (ids.length > 500) delete this.data.workouts[ids[0]];
+    if (ids.length > 3000) delete this.data.workouts[ids[0]];
     this.save();
   }
   getWorkout(id) { return this.data.workouts?.[id] ?? null; }

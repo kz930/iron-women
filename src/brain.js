@@ -4,6 +4,7 @@ import {
   mealPlan, formatMealPlan, recipeById, groceryList, groceryData, plansForDays, MEALS, parseStyles, describeStyles, parseOtherStyle, labelOf,
 } from './food.js';
 import { parseEatOut, describeItem } from './eatout.js';
+import { builtInIdeas, splitHaveLacking, formatIdeas, formatPick } from './fridge.js';
 import { parseBody, computeTargets, formatTargets, describeMissing, parsePace, parseCustomKcal, PACES, KCAL_MIN, KCAL_MAX } from './body.js';
 import {
   localTime, fmtClock, parseClock, parseZone, ZONE_NAMES, reminderState, handleFoodLog, logTotals, todaysLog,
@@ -589,6 +590,23 @@ function handleBodyCommands(state, t) {
 const READY_FOOD = /\b(stew|soups?|curry|chil+i(?! (flakes|powder|sauce|oil))|leftovers?|casserole|lasagna|takeout|take-out|meal prep|already (made|cooked)|cooked [a-z]+|roast(ed)? [a-z]+|dumplings|pizza)\b/;
 const NOT_HAVE = /\b(don'?t|do not|dont|doesn'?t|didn'?t) (have|got)\b|\b(ran|run|i'?m) out of\b|\bno more\b|\bhaven'?t got\b|\bnot have\b|\bthere'?s no\b/;
 
+// Remember what they have (and don't), across messages.
+function rememberPantry(f, t, foods) {
+  const { haveText, lackingText } = splitHaveLacking(t);
+  const lack = parsePantry(lackingText.toLowerCase()).map(labelOf);
+  const notHave = NOT_HAVE.test(t) ? foods.map(labelOf) : [];
+  const have = parsePantry(haveText.toLowerCase()).map(labelOf).filter((x) => !notHave.includes(x));
+  f.lackNames = [...new Set([...(f.lackNames ?? []).filter((x) => !have.includes(x)), ...lack, ...notHave])].slice(-20);
+  f.pantry = [...new Set([...(f.pantry ?? []), ...have])].filter((x) => !f.lackNames.includes(x)).slice(-40);
+}
+
+// Three ideas from the built-in recipes. When Nebius is on, the app replaces them with the model's ideas.
+function fridgeReply(state, f, t, { goal, hide, intro = null }) {
+  const result = builtInIdeas({ text: t, pantry: f.pantry, avoid: f.avoid, goal, lacking: f.lackNames });
+  f.ideas = result.ideas; f.last = 'fridge'; f.fridgeText = t; f.pendingAdd = null;
+  return { intent: 'fridge', text: formatIdeas({ source: 'simulated', ...result }, { hide, intro }) };
+}
+
 // A plate built from food they already have ready.
 function readyMeal(t, goal, hide) {
   const items = parseEatOut(t);
@@ -604,17 +622,47 @@ function readyMeal(t, goal, hide) {
     const k = items.reduce((s, i) => s + i.kcal, 0), p = items.reduce((s, i) => s + i.protein, 0);
     lines.push(`About ${k.toLocaleString('en-US')} calories · ${p} g protein (rough estimate).`);
   }
-  lines.push('', `After you eat, text "I had ${names.replace(/ \+ /g, ', ')}" and I'll log it. Want to cook something new instead? Reply OTHER.`);
+  lines.push('', `After you eat, text "I had ${names.replace(/ \+ /g, ', ')}" and I'll log it.`);
   return lines.join('\n');
 }
 
 const WORKOUT_WORDS = /workout|\btrain|exercise|\blift|\bgym\b|\bmins?\b|minutes/;
-function handleFood(state, t, now, { mealId = null, mealUrl = null, askStyle = false } = {}) {
+function handleFood(state, t, now, { mealId = null, mealUrl = null, listUrl = null, askStyle = false } = {}) {
   const f = (state.food ??= { avoid: {}, shift: 0 });
   const goal = state.profile?.goal ?? null;
   const today = now.toISOString().slice(0, 10);
   const hide = !!state.profile?.hideNumbers;
   const foods = parsePantry(t);
+
+  // Fridge to dinner: pick 1/2/3, then YES adds the missing items to the grocery list.
+  if (f.last === 'fridge' && f.ideas?.length && /^\s*[1-3]\s*[.!]?\s*$/.test(t)) {
+    const idea = f.ideas[Number(t.trim()[0]) - 1];
+    if (idea) {
+      f.picked = idea; f.pendingAdd = idea.missing.length ? idea.missing : null;
+      return { intent: 'fridge_pick', text: formatPick(idea, { hide }) };
+    }
+  }
+  if (f.pendingAdd?.length && /^(yes|y|yeah|yep|yup|sure|ok|okay|please|add( them| it)?( please)?|yes please)[.!]*$/.test(t)) {
+    const added = f.pendingAdd;
+    f.pendingAdd = null;
+    f.listId ??= mealId;
+    f.list = [...new Set([...(f.list ?? []), ...added])];
+    f.listAdd = added; // the app writes these to the shared list page
+    const link = f.listId && listUrl ? listUrl(f.listId) : null;
+    return { intent: 'fridge_added', text: `🛒 Added ${added.join(', ')} to your grocery list (${plural(f.list.length, 'item')}).` + (link ? `\nSee it, share it and check things off:\n${link}` : '') };
+  }
+  if (f.pendingAdd?.length && /^(no|nope|nah|no thanks|not now)[.!]*$/.test(t)) {
+    f.pendingAdd = null;
+    return { intent: 'fridge_skip', text: 'Okay, not added 👍 Enjoy your meal!' };
+  }
+  if (/^(my pantry|pantry|what do i have|my fridge|what'?s in my fridge)\??$/.test(t)) {
+    const have = f.pantry?.length ? f.pantry.join(', ') : 'nothing yet';
+    return { intent: 'pantry_list', text: `🧊 I remember you have: ${have}.${f.lackNames?.length ? `\nYou're out of: ${f.lackNames.join(', ')}.` : ''}\nTell me what you have to update it, or text CLEAR PANTRY.` };
+  }
+  if (/^(clear|reset|empty) (my )?(pantry|fridge)$/.test(t)) {
+    f.pantry = []; f.lackNames = [];
+    return { intent: 'pantry_list', text: 'Pantry cleared 🧊 Tell me what you have anytime.' };
+  }
   const plan = () => {
     if (f.planDate !== today || !f.plan) {
       f.plan = mealPlan({ goal, seed: Math.floor(now.getTime() / 86400000) + f.shift, avoid: f.avoid, styles: f.styles });
@@ -692,36 +740,24 @@ function handleFood(state, t, now, { mealId = null, mealUrl = null, askStyle = f
 
   const cookWords = /cook|make|recipe|fridge|leftover|\bhave\b|\bgot\b|\bwith\b/;
   const ready = t.match(READY_FOOD);
+  const fridgeTalk = /^(i (have|got)|i'?ve got|we have|in my fridge|fridge:|what can i (make|cook) with|my fridge has|there'?s)\b/.test(t);
   if (ready && cookWords.test(t) && !NOT_HAVE.test(t) && !WORKOUT_WORDS.test(t)) {
-    // They already have something cooked: no recipe needed, just help them build a good plate.
-    f.last = 'pantry'; f.have = foods; f.lacking = [];
-    f.alts = recipesFromPantry(foods, { goal, avoid: f.avoid }).map((m) => m.recipe.id); f.altIndex = -1;
-    return { intent: 'pantry_ready', text: readyMeal(t, goal, hide) };
+    // They already have something cooked: help them build a good plate (the AI also gives 3 ideas when live).
+    rememberPantry(f, t, foods);
+    f.ideas = builtInIdeas({ text: t, pantry: f.pantry, avoid: f.avoid, goal, lacking: f.lackNames }).ideas;
+    f.last = 'fridge'; f.fridgeText = t;
+    const more = f.ideas.length ? '\n\n' + formatIdeas({ source: 'simulated', ideas: f.ideas }, { hide, intro: 'Or cook something new:' }) : '';
+    return { intent: 'pantry_ready', text: readyMeal(t, goal, hide) + more };
   }
-  // "I don't have broccoli": drop it and find another recipe.
-  if (NOT_HAVE.test(t) && f.last === 'pantry' && foods.length) {
-    f.lacking = [...new Set([...(f.lacking ?? []), ...foods])];
-    f.have = (f.have ?? []).filter((k) => !f.lacking.includes(k));
+  // "I don't have broccoli": remember it and find ideas without it.
+  if (NOT_HAVE.test(t) && (f.last === 'fridge' || f.last === 'pantry') && foods.length) {
+    rememberPantry(f, t, foods);
     const names = foods.map((k) => labelOf(k)).join(' or ');
-    const matches = recipesFromPantry(f.have, { goal, avoid: f.avoid, lacking: f.lacking });
-    f.alts = matches.map((m) => m.recipe.id); f.altIndex = 0;
-    if (!matches.length) {
-      return { intent: 'pantry_lacking', text: `Got it, no ${names} 👍 Just leave it out, or use any veggie you have instead. Frozen veg works great too.` };
-    }
-    return { intent: 'pantry', text: `Got it, no ${names} 👍 Try this instead:\n\n` + formatRecipe(matches[0].recipe, f.have, { hide }) + moreLine(f) };
+    return fridgeReply(state, f, t, { goal, hide, intro: `Got it, no ${names} 👍 Here are ideas without it:` });
   }
-  if (foods.length && !WORKOUT_WORDS.test(t) && (cookWords.test(t) || foods.length >= 2)) {
-    const matches = recipesFromPantry(foods, { goal, avoid: f.avoid });
-    f.last = 'pantry';
-    f.have = foods; f.lacking = [];
-    f.alts = matches.map((m) => m.recipe.id);
-    f.altIndex = 0;
-    if (!matches.length) {
-      return { intent: 'pantry_ai', text: "I don't have a recipe for exactly that yet. Try adding a protein or a grain, like \"I have eggs, rice and spinach\". Or text MEALS for today's meal ideas." };
-    }
-    // A weak match (uses only 1 of several things they have) is a hint for the AI to write a custom recipe.
-    const weak = matches[0].used < 2 && foods.length >= 2;
-    return { intent: weak ? 'pantry_ai' : 'pantry', text: formatRecipe(matches[0].recipe, foods, { hide }) + moreLine(f) };
+  if (!WORKOUT_WORDS.test(t) && ((foods.length && (cookWords.test(t) || foods.length >= 2)) || fridgeTalk)) {
+    rememberPantry(f, t, foods);
+    return fridgeReply(state, f, t, { goal, hide });
   }
   if (/what (?:can|should|could) i (?:cook|make)|\brecipes?\b|in my fridge/.test(t) && !WORKOUT_WORDS.test(t)) {
     return { intent: 'pantry_ask', text: 'Tell me what you have and I\'ll find something to cook. For example:\n"I have chicken, rice and spinach"' };
@@ -748,7 +784,7 @@ function moreLine(f) {
 }
 
 // Options: workoutId + workoutUrl(id) let the app attach a link to each new workout page.
-export function handle(prev, text, { now = new Date(), tz = 'America/Los_Angeles', workoutId = null, workoutUrl = null, mealId = null, mealUrl = null } = {}) {
+export function handle(prev, text, { now = new Date(), tz = 'America/Los_Angeles', workoutId = null, workoutUrl = null, mealId = null, mealUrl = null, listUrl = null } = {}) {
   const state = structuredClone(prev ?? newState());
   let raw = String(text ?? '').trim().slice(0, 500);
   let t = raw.toLowerCase();
@@ -838,7 +874,7 @@ export function handle(prev, text, { now = new Date(), tz = 'America/Los_Angeles
   }
 
   // While answering the body or food questions, those answers are not food requests.
-  const food = ['diet', 'pace', 'style'].includes(state.onboarding) || (state.onboarding === 'body' && /\d/.test(t)) ? null : handleFood(state, t, now, { mealId, mealUrl, askStyle: true });
+  const food = ['diet', 'pace', 'style', 'reminders'].includes(state.onboarding) || (state.onboarding === 'body' && /\d/.test(t)) ? null : handleFood(state, t, now, { mealId, mealUrl, listUrl, askStyle: true });
   if (food) return out(food.intent, food.text);
 
   // Onboarding: 3 quick questions. A real workout request jumps straight to the workout.

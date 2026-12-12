@@ -269,6 +269,26 @@ const KCAL = {
 for (const r of RECIPES) r.kcal = KCAL[r.id];
 const BY_ID = Object.fromEntries(RECIPES.map((r) => [r.id, r]));
 export const labelOf = (k) => INGREDIENTS[k]?.label ?? k;
+
+// Does free text (an AI-written recipe) use a food they avoid? Checks diet, named foods and their own words.
+const DIET_WORDS = {
+  meat: /\b(chicken|beef|pork|turkey|bacon|ham|lamb|sausages?|steak|mince|meatballs?|prosciutto|chorizo)\b/,
+  fish: /\b(fish|salmon|tuna|shrimp|prawns?|cod|crab|lobster|anchov(y|ies)|sardines?|tilapia|seafood)\b/,
+  egg: /\beggs?\b|omelet|frittata|mayo/,
+  dairy: /\b(milk|cheese|yogh?urt|butter|cream|paneer|ghee|feta|parmesan|mozzarella)\b/,
+};
+export function violatesAvoid(text, avoid = {}) {
+  const t = String(text).toLowerCase();
+  const skips = avoid.diet ? DIET_SKIPS[avoid.diet] : [];
+  for (const d of skips) {
+    let hit = DIET_WORDS[d].test(t);
+    if (hit && d === 'dairy') hit = DIET_WORDS.dairy.test(t.replace(/\b(plant|oat|soy|almond|coconut|peanut|nut|vegan) (milk|butter|cream|yogh?urt|cheese)\b/g, ''));
+    if (hit && d === 'meat') hit = DIET_WORDS.meat.test(t.replace(/\b(vegan|plant|veggie|meatless|beyond|impossible) (chicken|beef|sausages?|burger|meatballs?|mince)\b/g, ''));
+    if (hit) return true;
+  }
+  for (const k of avoid.items ?? []) if (INGREDIENTS[k]?.re.test(t)) return true;
+  return (avoid.other ?? []).some((w) => t.includes(w.replace(/e?s$/, '')));
+}
 export const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'];
 
 // ---------- Food styles people like

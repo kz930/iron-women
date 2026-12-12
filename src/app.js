@@ -6,6 +6,9 @@ import { hashPerson, redact } from './privacy.js';
 import { verifyWebhook, normalizeInbound, sendLinqMessage } from './linq.js';
 import { trackUser, askCoach, askRecipe, askEstimate } from './integrations.js';
 import { logItems, localTime } from './daily.js';
+import { fridgeIdeas, formatIdeas } from './fridge.js';
+import { badgeText } from './nebius.js';
+import { parseDiet } from './food.js';
 import { describeAvoid, recipeDetail, groceryData, GOAL_FOOD_TIP, MEALS } from './food.js';
 
 export function configFromEnv(env = process.env) {
@@ -26,7 +29,8 @@ export function configFromEnv(env = process.env) {
     // Nebius Token Factory (preferred, for the Nebius power-up) or any OpenAI-compatible API.
     llmBaseUrl: env.NEBIUS_API_KEY ? (env.NEBIUS_BASE_URL ?? 'https://api.tokenfactory.nebius.com/v1') : (env.LLM_BASE_URL ?? ''),
     llmApiKey: env.NEBIUS_API_KEY || env.LLM_API_KEY || '',
-    llmModel: env.NEBIUS_API_KEY ? (env.NEBIUS_MODEL_ID ?? '') : (env.LLM_MODEL ?? ''),
+    llmModel: env.NEBIUS_API_KEY ? (env.NEBIUS_MODEL_ID ?? env.NEBIUS_MODEL ?? '') : (env.LLM_MODEL ?? ''),
+    llmProvider: env.NEBIUS_API_KEY ? 'nebius' : env.LLM_API_KEY ? 'other' : null,
     // Where workout links point. On your phone, localhost won't open: use your Mac's Wi-Fi address
     // (e.g. http://192.168.1.20:3000) while testing, and the public https URL once deployed.
     publicBaseUrl: (env.PUBLIC_BASE_URL ?? `http://localhost:${env.PORT ?? 3000}`).replace(/\/$/, ''),
@@ -74,6 +78,11 @@ export function suggestionsFor(intent, state) {
   if (intent === 'onboard_style' || (intent === 'onboard_retry' && state?.onboarding === 'style')) {
     return [{ label: '1 · Chinese / Asian', text: '1' }, { label: '2 · Mexican', text: '2' }, { label: '3 · Mediterranean', text: '3' }, { label: '4 · Indian', text: '4' }, { label: '5 · American', text: '5' }, { label: '6 · Anything', text: '6' }, { label: '7 · Something else', text: '7' }];
   }
+  if (intent === 'fridge' || intent === 'pantry_ready') {
+    const n = state?.food?.ideas?.length ?? 0;
+    return [...Array(n)].map((_, i) => ({ label: `${i + 1}`, text: `${i + 1}` })).concat([{ label: "I don't have rice", text: "I don't have rice" }]);
+  }
+  if (intent === 'fridge_pick' && state?.food?.pendingAdd?.length) return [{ label: 'Yes, add them 🛒', text: 'yes' }, { label: 'No thanks', text: 'no' }];
   if (intent === 'settings') return ['Goal', 'Calories', 'Food needs', 'Food style', 'Check-ins', 'Show calories'].map((l, i) => ({ label: `${i + 1} · ${l}`, text: String(i + 1) }));
   if (intent === 'food_style') return [{ label: "Today's meals", text: 'meals' }, { label: 'Grocery list 🛒', text: 'grocery list' }];
   if (intent === 'onboard_reminders' || (intent === 'onboard_retry' && state?.onboarding === 'reminders')) {
@@ -117,12 +126,54 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
   const page = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   const workoutPage = fs.readFileSync(new URL('../public/workout.html', import.meta.url), 'utf8');
   const mealsPage = fs.readFileSync(new URL('../public/meals.html', import.meta.url), 'utf8');
+  const fridgePage = fs.readFileSync(new URL('../public/fridge.html', import.meta.url), 'utf8');
+  const listPage = fs.readFileSync(new URL('../public/list.html', import.meta.url), 'utf8');
+  // The fridge feature runs only on Nebius Token Factory (open models). Other AI keys don't count.
+  const nebius = config.llmProvider === 'nebius' ? { fetchImpl, apiKey: config.llmApiKey, baseUrl: config.llmBaseUrl, model: config.llmModel } : {};
+
+  // ---------- Shared grocery lists (public by link): only food names, nothing personal.
+  const LIST_ID = /^[A-Za-z0-9_-]{12}$/;
+  function addToList(id, names) {
+    const rec = store.getWorkout(`g:${id}`) ?? { items: [], createdAt: now().toISOString() };
+    for (const name of names.map((n) => String(n).trim().slice(0, 60)).filter(Boolean)) {
+      if (!rec.items.some((i) => i.name.toLowerCase() === name.toLowerCase())) rec.items.push({ name, done: false });
+    }
+    rec.items = rec.items.slice(-60);
+    rec.updatedAt = now().toISOString();
+    store.saveWorkout(`g:${id}`, rec);
+    return rec;
+  }
+  function listView(id) {
+    const rec = LIST_ID.test(id) ? store.getWorkout(`g:${id}`) : null;
+    return rec ? { items: rec.items, updatedAt: rec.updatedAt ?? rec.createdAt } : null;
+  }
+
+  // Fridge ideas from the open model, for a chat whose built-in reply is already saved.
+  // Swaps in the model's ideas when they come back valid; otherwise the built-in reply stays.
+  async function liveFridge(chatKey, text, intent) {
+    const state = store.getChat(chatKey);
+    const f = state?.food;
+    if (!f) return null;
+    const res = await fridgeIdeas({
+      text: f.fridgeText ?? text, pantry: f.pantry ?? [], avoid: f.avoid ?? {}, goal: state.profile?.goal ?? null,
+      lacking: f.lackNames ?? [], llm: nebius,
+    });
+    if (res.telemetry) log(`nebius fridge source=${res.source}${res.reason ? ` reason=${res.reason}` : ''} ${badgeText(res.telemetry)}`);
+    if (res.source !== 'live') return { telemetry: res.telemetry, source: res.source };
+    f.ideas = res.ideas;
+    f.pantry = [...new Set([...(f.pantry ?? []), ...res.have])].filter((x) => !(f.lackNames ?? []).includes(x)).slice(-40);
+    store.setChat(chatKey, state);
+    const intro = intent === 'pantry_ready' ? '🍲 You already have a meal ready! A few ways to eat it, or cook something new:' : null;
+    return { text: formatIdeas(res, { hide: !!state.profile?.hideNumbers, intro }), telemetry: res.telemetry, source: 'live' };
+  }
+
 
   async function reply(chatKey, text) {
     const workoutId = crypto.randomBytes(9).toString('base64url');
     const result = handle(store.getChat(chatKey), text, {
       now: now(), tz: config.tz, workoutId, workoutUrl: (id) => `${config.publicBaseUrl}/w/${id}`,
       mealId: workoutId, mealUrl: (id) => `${config.publicBaseUrl}/m/${id}`,
+      listUrl: (id) => `${config.publicBaseUrl}/g/${id}`,
     });
     // Meal page snapshot: saved on its own, not kept in the chat state.
     const snap = result.state.food?.pageSnapshot;
@@ -130,12 +181,25 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       delete result.state.food.pageSnapshot;
       store.saveWorkout(`m:${snap.id}`, { chatKey, ...snap, createdAt: now().toISOString() });
     }
+    // "YES" to missing items: write them to the shared list page.
+    const listAdd = result.state.food?.listAdd;
+    if (listAdd) {
+      delete result.state.food.listAdd;
+      addToList(result.state.food.listId, listAdd);
+    }
     store.setChat(chatKey, result.state);
     if (result.intent === 'plan') {
       store.saveWorkout(workoutId, { chatKey, workout: result.state.active, createdAt: now().toISOString(), status: 'open' });
     }
     let replies = result.replies;
     const llm = { fetchImpl, baseUrl: config.llmBaseUrl, apiKey: config.llmApiKey, model: config.llmModel };
+    // Fridge to dinner: the open model on Nebius writes the 3 ideas (built-in recipes if it's off or fails).
+    let nebiusInfo = null;
+    if (result.intent === 'fridge' || result.intent === 'pantry_ready') {
+      const live = await liveFridge(chatKey, text, result.intent);
+      if (live?.text) replies = [live.text];
+      if (live) nebiusInfo = { source: live.source, telemetry: live.telemetry };
+    }
     if (result.intent === 'unknown') {
       const ai = await askCoach({ ...llm, text });
       if (ai) replies = [ai];
@@ -157,7 +221,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
         return { intent: 'eatlog', replies };
       }
     }
-    return { intent: result.intent, replies };
+    return { intent: result.intent, replies, nebius: nebiusInfo };
   }
 
   // ---------- Daily check-ins: morning plan and evening summary, sent on each person's local time.
@@ -260,9 +324,39 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     const text = String(body?.text ?? '').slice(0, 500);
     const session = /^[a-z0-9-]{1,40}$/i.test(body?.session ?? '') ? body.session : 'judge';
     if (!text.trim()) return { status: 400, body: { error: 'text_required' } };
-    const { intent, replies } = await reply(`web:${session}`, text);
+    const { intent, replies, nebius: ai } = await reply(`web:${session}`, text);
     const suggestions = suggestionsFor(intent, store.getChat(`web:${session}`));
-    return { status: 200, body: { intent, replies, suggestions, simulated: true, note: 'Web test only. No iMessage was sent.' } };
+    return { status: 200, body: { intent, replies, suggestions, nebius: ai ?? null, simulated: true, note: 'Web test only. No iMessage was sent.' } };
+  }
+
+  // ---------- Fridge demo (browser): no login, no chat state. Small per-visitor limit, since it calls the model.
+  const hits = new Map();
+  function limited(ip) {
+    const t = now().getTime();
+    const list = (hits.get(ip) ?? []).filter((x) => t - x < 60_000);
+    list.push(t);
+    hits.set(ip, list);
+    if (hits.size > 5000) hits.clear();
+    return list.length > 12;
+  }
+  async function fridgeDemo(body, ip = 'local') {
+    const text = String(body?.text ?? '').trim().slice(0, 600);
+    if (!text) return { status: 400, body: { error: 'text_required' } };
+    if (limited(ip)) return { status: 429, body: { error: 'slow_down' } };
+    const diet = ['vegetarian', 'vegan', 'pescatarian'].includes(body?.diet) ? body.diet : null;
+    const d = parseDiet(String(body?.avoid ?? '').toLowerCase().slice(0, 200).replace(/^(?!no |allergic)/, 'no '));
+    const avoid = { diet, items: d?.items ?? [], other: d?.other ?? [] };
+    const goal = ['fat_loss', 'muscle', 'strength', 'health'].includes(body?.goal) ? body.goal : null;
+    const res = await fridgeIdeas({ text, avoid, goal, llm: nebius });
+    if (res.telemetry) log(`nebius demo source=${res.source}${res.reason ? ` reason=${res.reason}` : ''} ${badgeText(res.telemetry)}`);
+    return {
+      status: 200,
+      body: {
+        source: res.source, reason: res.reason, simulated: res.source !== 'live',
+        have: res.have, lacking: res.lacking, ideas: res.ideas, telemetry: res.telemetry,
+        configuredModel: nebius.model || null,
+      },
+    };
   }
 
   // Public workout page data. Holds no personal details: just the plan and how to do it.
@@ -331,6 +425,11 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     return { status: 200, body: { ok: true, message: replies[0] } };
   }
 
+  function prettyNumber(n) {
+    const d = String(n).replace(/\D/g, '');
+    return d.length === 11 && d[0] === '1' ? `+1 (${d.slice(1, 4)}) ${d.slice(4, 7)}-${d.slice(7)}` : String(n).replace(/[<>&"]/g, '');
+  }
+
   function renderPage() {
     const number = config.linqNumber;
     const smsHref = number ? `sms:${number}?&body=START` : 'sms:+15550101234?&body=START';
@@ -340,7 +439,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     return page
       .replace('{{MS_TRACKER}}', tracker)
       .replaceAll('{{SMS_HREF}}', smsHref)
-      .replaceAll('{{NUMBER_NOTE}}', number ? 'Opens iMessage with START ready to send.' : 'Demo number shown. The live Linq number is not set yet.');
+      .replaceAll('{{NUMBER_NOTE}}', number ? `Or text START to <strong>${prettyNumber(number)}</strong> from your iPhone.` : 'Demo number shown. The live Linq number is not set yet.');
   }
 
   async function http(req, res) {
@@ -374,6 +473,41 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
         const r = await finishWorkout(wDone[1], body);
         return send(r.status, r.body);
       }
+      if (req.method === 'GET' && url.pathname === '/fridge') return send(200, fridgePage, 'text/html; charset=utf-8');
+      if (req.method === 'POST' && url.pathname === '/api/fridge') {
+        let body;
+        try { body = JSON.parse((await readBody(req, 5_000)).toString('utf8') || '{}'); } catch { return send(400, { error: 'bad_json' }); }
+        const r = await fridgeDemo(body, String(req.headers['x-forwarded-for'] ?? req.socket?.remoteAddress ?? 'local').split(',')[0].trim());
+        return send(r.status, r.body);
+      }
+      const gPage = url.pathname.match(/^\/g\/([^/]+)$/);
+      if (req.method === 'GET' && gPage) return send(200, listPage, 'text/html; charset=utf-8');
+      const gApi = url.pathname.match(/^\/api\/g\/([^/]+)$/);
+      if (req.method === 'GET' && gApi) {
+        const view = listView(gApi[1]);
+        return view ? send(200, view) : send(404, { error: 'not_found' });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/lists') {
+        let body;
+        try { body = JSON.parse((await readBody(req, 5_000)).toString('utf8') || '{}'); } catch { return send(400, { error: 'bad_json' }); }
+        const names = Array.isArray(body?.items) ? body.items.slice(0, 20) : [];
+        if (!names.length) return send(400, { error: 'items_required' });
+        const id = LIST_ID.test(body?.id ?? '') && store.getWorkout(`g:${body.id}`) ? body.id : crypto.randomBytes(9).toString('base64url');
+        addToList(id, names);
+        return send(200, { id, url: `${config.publicBaseUrl}/g/${id}`, ...listView(id) });
+      }
+      const gToggle = url.pathname.match(/^\/api\/g\/([^/]+)\/toggle$/);
+      if (req.method === 'POST' && gToggle) {
+        let body;
+        try { body = JSON.parse((await readBody(req, 1_000)).toString('utf8') || '{}'); } catch { return send(400, { error: 'bad_json' }); }
+        const rec = LIST_ID.test(gToggle[1]) ? store.getWorkout(`g:${gToggle[1]}`) : null;
+        const item = rec?.items?.[Number(body?.index)];
+        if (!item) return send(404, { error: 'not_found' });
+        item.done = !item.done;
+        rec.updatedAt = now().toISOString();
+        store.saveWorkout(`g:${gToggle[1]}`, rec);
+        return send(200, listView(gToggle[1]));
+      }
       if (req.method === 'POST' && (url.pathname === '/api/brain' || url.pathname === '/webhooks/linq')) {
         const raw = await readBody(req, 100_000);
         if (url.pathname === '/api/brain') {
@@ -392,7 +526,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     }
   }
 
-  return { http, linqWebhook, brain, reply, workoutView, finishWorkout, mealView, runSchedule };
+  return { http, linqWebhook, brain, reply, workoutView, finishWorkout, mealView, runSchedule, fridgeDemo, listView };
 }
 
 function readBody(req, limit) {

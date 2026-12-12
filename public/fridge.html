@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4e2e1d">
+<title>Fridge to dinner · Iron Women</title>
+<style>
+  :root {
+    --ink:#2a1d16; --muted:#75645a; --bg:#f6f0e9; --card:#fffdfa; --line:#eadfd3;
+    --brand:#6b4129; --brand-2:#b07a52; --brand-soft:#f1e4d6; --good:#1f7a4d; --good-soft:#e3f3ea;
+    --warn:#8a5a00; --warn-soft:#fbefd6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
+  .hero { background: linear-gradient(160deg, #4e2e1d, var(--brand) 60%, var(--brand-2)); color: #fff; padding: 26px 20px 44px; }
+  .brand { font-size: .75rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; opacity: .85; }
+  .hero h1 { font-size: 1.8rem; line-height: 1.15; margin: 8px 0 8px; letter-spacing: -.02em; }
+  .hero p { margin: 0; opacity: .9; max-width: 34rem; }
+  main { max-width: 640px; margin: -28px auto 40px; padding: 0 16px; }
+  .card { background: var(--card); border-radius: 20px; padding: 16px 18px; margin-bottom: 12px; box-shadow: 0 6px 20px rgba(78,46,29,.08); }
+  label { display: block; font-weight: 700; font-size: .9rem; margin: 10px 0 6px; }
+  textarea, input, select { width: 100%; font: inherit; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff; color: var(--ink); }
+  textarea { min-height: 92px; resize: vertical; }
+  .row { display: flex; gap: 10px; }
+  .row > div { flex: 1; }
+  .examples { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .examples button { border: 1px solid var(--line); background: var(--brand-soft); color: var(--brand); border-radius: 999px; padding: 5px 11px; font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; }
+  .go { width: 100%; margin-top: 14px; border: 0; background: var(--brand); color: #fff; font: inherit; font-weight: 800; padding: 14px; border-radius: 14px; cursor: pointer; font-size: 1rem; }
+  .go:disabled { opacity: .6; cursor: wait; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 5px 12px; font-size: .82rem; font-weight: 700; }
+  .badge.live { background: var(--good-soft); color: var(--good); }
+  .badge.sim { background: var(--warn-soft); color: var(--warn); }
+  .meta { font-size: .85rem; color: var(--muted); margin-top: 6px; }
+  .idea { border: 2px solid var(--line); border-radius: 16px; padding: 12px 14px; margin-top: 10px; cursor: pointer; background: #fff; text-align: left; width: 100%; font: inherit; color: inherit; }
+  .idea.on { border-color: var(--brand); }
+  .idea h3 { margin: 0 0 4px; font-size: 1.05rem; }
+  .need { font-size: .9rem; color: var(--muted); }
+  .need b { color: var(--ink); }
+  ol { padding-left: 20px; margin: 8px 0; }
+  .pill { display: inline-block; background: var(--brand-soft); color: var(--brand); border-radius: 999px; padding: 2px 9px; font-size: .8rem; font-weight: 700; margin: 2px 4px 2px 0; }
+  .add { border: 0; background: var(--good); color: #fff; font: inherit; font-weight: 800; padding: 11px 14px; border-radius: 12px; cursor: pointer; margin-top: 8px; }
+  a { color: var(--brand); font-weight: 700; }
+  .muted { color: var(--muted); font-size: .88rem; }
+  .err { color: #a3301b; font-weight: 700; }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="brand">Iron Women · Fridge to dinner</div>
+  <h1>What's in your fridge? Get 3 dinners.</h1>
+  <p>Type what you have. An open model on Nebius Token Factory suggests 3 dishes, the steps, and only what you still need to buy. On iMessage it works the same way: reply 1, 2 or 3, then YES.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="text">What you have (edit me)</label>
+    <textarea id="text">I have beef stew, rice, salad, eggs and spinach. No broccoli.</textarea>
+    <div class="examples" id="examples"></div>
+    <div class="row">
+      <div>
+        <label for="diet">Diet</label>
+        <select id="diet"><option value="">I eat everything</option><option value="vegetarian">Vegetarian</option><option value="vegan">Vegan</option><option value="pescatarian">Pescatarian</option></select>
+      </div>
+      <div>
+        <label for="avoid">Allergies / no-gos</label>
+        <input id="avoid" placeholder="e.g. peanuts, cilantro">
+      </div>
+    </div>
+    <button class="go" id="go">Get 3 ideas</button>
+  </section>
+
+  <section class="card" id="out" hidden>
+    <div id="badge"></div>
+    <div class="meta" id="understood"></div>
+    <div id="ideas"></div>
+    <div id="detail"></div>
+  </section>
+
+  <p class="muted">No login. Nothing you type here is saved, except items you add to a grocery list (only their names). Calories are rough estimates.</p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const EXAMPLES = [
+  'I have beef stew, rice, salad, eggs and spinach. No broccoli.',
+  'chicken thighs, half a cabbage, ginger, noodles',
+  'tofu, mushrooms, rice, and some kimchi. I ran out of eggs',
+  'canned chickpeas, tomatoes, spinach, pita',
+];
+$('examples').innerHTML = EXAMPLES.map((e, i) => `<button data-i="${i}">${esc(e.length > 34 ? e.slice(0, 32) + '…' : e)}</button>`).join('');
+$('examples').onclick = (ev) => { const i = ev.target.dataset.i; if (i != null) $('text').value = EXAMPLES[i]; };
+
+let ideas = [];
+let listId = localStorage.getItem('iw-fridge-list') || null;
+const REASONS = {
+  no_key: 'No NEBIUS_API_KEY on this server, so the built-in recipes answered.',
+  malformed: 'The model reply was not valid JSON, so the built-in recipes answered.',
+  unsafe: 'Every model idea broke a diet or allergy rule, so the built-in recipes answered.',
+  timeout: 'The model took too long, so the built-in recipes answered.',
+};
+
+$('go').onclick = async () => {
+  $('go').disabled = true; $('go').textContent = 'Thinking…';
+  try {
+    const r = await fetch('/api/fridge', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: $('text').value, diet: $('diet').value, avoid: $('avoid').value }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error === 'slow_down' ? 'Too many tries. Wait a minute.' : 'Something went wrong.');
+    render(d);
+  } catch (e) {
+    $('out').hidden = false; $('badge').innerHTML = `<span class="err">${esc(e.message)}</span>`; $('ideas').innerHTML = ''; $('detail').innerHTML = '';
+  } finally { $('go').disabled = false; $('go').textContent = 'Get 3 ideas'; }
+};
+
+function render(d) {
+  ideas = d.ideas || [];
+  $('out').hidden = false;
+  const t = d.telemetry;
+  const stats = t ? `${esc(t.model)} · ${(t.latencyMs / 1000).toFixed(1)} s${t.completionTokens != null ? ` · ${t.completionTokens} completion tokens${t.tokensPerSec != null ? ` · ${t.tokensPerSec} tok/s` : ''}` : ' · no token count returned'}` : '';
+  $('badge').innerHTML = d.source === 'live'
+    ? `<span class="badge live">⚡ Live · Nebius Token Factory</span><div class="meta">${stats}</div>`
+    : `<span class="badge sim">Simulated · built-in recipes</span><div class="meta">${esc(REASONS[d.reason] || `Model call failed (${esc(d.reason)}), so the built-in recipes answered.`)}${t ? `<br>Model call: ${stats}` : ''}</div>`;
+  $('understood').innerHTML = [d.have?.length && `Has: ${esc(d.have.join(', '))}`, d.lacking?.length && `Doesn't have: ${esc(d.lacking.join(', '))}`].filter(Boolean).join(' · ');
+  $('ideas').innerHTML = ideas.length ? ideas.map((i, n) => `
+    <button class="idea" data-n="${n}">
+      <h3>${n + 1}. ${esc(i.name)}</h3>
+      <div class="need">${[i.minutes && `${i.minutes} min`, i.kcal && `~${i.kcal} cal`, i.protein != null && `${i.protein} g protein`].filter(Boolean).join(' · ')}</div>
+      <div class="need">${i.missing.length ? `Need: <b>${esc(i.missing.join(', '))}</b>` : '✅ You have everything'}</div>
+    </button>`).join('') : '<p>No idea fits yet. Add a protein or a grain and try again.</p>';
+  $('detail').innerHTML = '';
+}
+
+$('ideas').onclick = (ev) => {
+  const b = ev.target.closest('.idea'); if (!b) return;
+  document.querySelectorAll('.idea').forEach((x) => x.classList.toggle('on', x === b));
+  const i = ideas[Number(b.dataset.n)];
+  $('detail').innerHTML = `
+    <h3 style="margin:16px 0 4px">🍳 ${esc(i.name)}</h3>
+    ${i.uses.length ? `<div>${i.uses.map((u) => `<span class="pill">✅ ${esc(u)}</span>`).join('')}</div>` : ''}
+    <ol>${i.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+    ${i.missing.length ? `<div>🛒 You still need: <b>${esc(i.missing.join(', '))}</b></div>
+      <button class="add" id="add">Yes, add to my grocery list</button><div id="added" class="meta"></div>` : '<div>You have everything. Enjoy! 😋</div>'}`;
+  const add = $('add');
+  if (add) add.onclick = async () => {
+    add.disabled = true;
+    const r = await fetch('/api/lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: listId, items: i.missing }) });
+    const d = await r.json();
+    if (!r.ok) { $('added').textContent = 'Could not add. Try again.'; add.disabled = false; return; }
+    listId = d.id; localStorage.setItem('iw-fridge-list', listId);
+    $('added').innerHTML = `Added ✅ ${d.items.length} item${d.items.length === 1 ? '' : 's'} on your list. <a href="/g/${esc(d.id)}" target="_blank" rel="noopener">Open shared grocery list ↗</a>`;
+  };
+};
+</script>
+</body>
+</html>

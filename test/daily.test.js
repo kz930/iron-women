@@ -24,7 +24,7 @@ test('eating out: common dishes get a calorie estimate and count toward today', 
   assert.match(over.text, /a bit over today, and that's okay/); // kind, no shaming
   assert.match(say('undo').text, /Removed: 2 slices of pizza/);
   assert.equal(say('I had 30 minutes at home, legs').intent, 'plan'); // not food
-  assert.equal(say('I have chicken and rice').intent, 'pantry'); // "have" = cook, "had" = ate
+  assert.equal(say('I have chicken and rice').intent, 'fridge'); // "have" = cook, "had" = ate
   say('hide calories');
   assert.doesNotMatch(say('had a latte').text, /cal|protein/);
 });

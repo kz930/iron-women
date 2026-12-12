@@ -11,25 +11,23 @@ function chat(profile = { goal: 'muscle', experience: 'some', days: 3 }, { style
   return (text) => { const r = handle(state, text, { now: NOW }); state = r.state; return { ...r, text: r.replies.join('\n') }; };
 }
 
-test('cook from what you have: picks a recipe that uses your food and swaps in your vegetables', () => {
+test('cook from what you have: 3 ideas, fewest missing items first, then the steps', () => {
   const say = chat();
   const r = say('I have chicken, rice and spinach');
-  assert.equal(r.intent, 'pantry');
-  assert.match(r.text, /Chicken, rice & broccoli bowl \(with your spinach\)/);
-  assert.match(r.text, /You have: chicken breast, rice, spinach/);
-  assert.match(r.text, /spinach \(instead of broccoli\)/);
-  assert.doesNotMatch(r.text, /You'd also need/);
-  assert.match(r.text, /Steps:\n1\./);
-  const more = say('other');
-  assert.equal(more.intent, 'pantry_more');
-  assert.notEqual(more.text.split('\n')[0], r.text.split('\n')[0]);
+  assert.equal(r.intent, 'fridge');
+  assert.match(r.text, /1️⃣ [\s\S]*2️⃣ [\s\S]*3️⃣ [\s\S]*Reply 1, 2 or 3/);
+  const counts = r.state.food.ideas.map((i) => i.missing.length);
+  assert.deepEqual(counts, [...counts].sort((a, b) => a - b));
+  const pick = say('1');
+  assert.equal(pick.intent, 'fridge_pick');
+  assert.match(pick.text, /Steps:\n1\./);
 });
 
 test('food words never steal a workout request, and workout words never become recipes', () => {
   const say = chat();
   assert.equal(say('I have 30 minutes at home and want to work my legs').intent, 'plan');
   assert.equal(say('45 min gym, chest and shoulders').intent, 'plan');
-  assert.equal(say('eggs and spinach').intent, 'pantry');
+  assert.equal(say('eggs and spinach').intent, 'fridge');
   assert.equal(say('what can I cook?').intent, 'pantry_ask');
   assert.deepEqual(parsePantry('sweet potato and cottage cheese'), ['cottage', 'sweet_potato']);
 });
@@ -67,7 +65,7 @@ test('vegetarian and "no fish" are respected everywhere', () => {
   assert.ok(recipesFromPantry(['chicken', 'rice'], { avoid: { diet: 'vegetarian' } }).every((m) => !/chicken/i.test(m.recipe.name)));
 });
 
-test('unusual ingredients ask the AI for a custom recipe, and fall back safely when it fails', async () => {
+test('a non-Nebius AI key does not run the fridge feature; a broken AI never breaks the reply', async () => {
   const calls = [];
   const fetchImpl = async (url, opts) => {
     calls.push({ url, body: JSON.parse(opts.body) });
@@ -75,15 +73,15 @@ test('unusual ingredients ask the AI for a custom recipe, and fall back safely w
   };
   const config = { ...configFromEnv({}), personHashSecret: 'x', llmApiKey: 'k', llmBaseUrl: 'https://ai.example/v1', llmModel: 'm' };
   const app = createApp({ config, store: new Store(null), fetchImpl, now: () => NOW });
+  // The fridge feature runs only on Nebius; another AI key leaves the built-in ideas in place.
   const r = await app.brain({ text: 'I have kimchi, tofu and apples', session: 'ai' });
-  assert.equal(r.body.intent, 'pantry_ai');
-  assert.match(r.body.replies[0], /Kimchi tofu bowl/);
-  assert.equal(calls.length, 1);
-  assert.match(calls[0].body.messages[0].content, /ONE simple, healthy recipe/);
+  assert.equal(r.body.intent, 'fridge');
+  assert.equal(calls.length, 0);
+  assert.match(r.body.replies[0], /1️⃣/);
 
   const broken = createApp({ config, store: new Store(null), fetchImpl: async () => { throw new Error('down'); }, now: () => NOW });
   const fb = await broken.brain({ text: 'I have kimchi, tofu and apples', session: 'ai' });
-  assert.match(fb.body.replies[0], /^🍳 /); // built-in recipe still answers
+  assert.match(fb.body.replies[0], /^🧊 /); // built-in ideas still answer
 });
 
 test('any food you say you do not eat is remembered, even ones not in the recipe list or misspelled', () => {
@@ -229,10 +227,11 @@ test('food that is already cooked gets a plate, and "I don\'t have X" changes th
   assert.equal(ready.intent, 'pantry_ready');
   assert.match(ready.text, /already have a meal ready! Beef stew \+ rice \+ side salad/);
   assert.match(ready.text, /About 750 calories/);
-  assert.doesNotMatch(ready.text, /broccoli/);
+  assert.doesNotMatch(ready.text.split('Or cook something new')[0], /broccoli/);
+  assert.match(ready.text, /Or cook something new:\n1️⃣/);
   say('i have beef, rice and garlic');
   const no = say("i don't have brocolli"); // misspelled on purpose
-  assert.match(no.text, /Got it, no broccoli 👍 Try this instead/);
-  assert.doesNotMatch(no.text.split('Steps:')[0], /• .*broccoli/);
+  assert.match(no.text, /Got it, no broccoli 👍 Here are ideas without it/);
+  assert.ok(no.state.food.ideas.every((i) => !i.missing.includes('broccoli')));
   assert.equal(say('I had beef stew, rice, salad').intent, 'eatlog');
 });
