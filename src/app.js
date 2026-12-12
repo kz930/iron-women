@@ -6,6 +6,7 @@ import { hashPerson, redact } from './privacy.js';
 import { verifyWebhook, normalizeInbound, sendLinqMessage } from './linq.js';
 import { trackUser, askCoach, askRecipe, askEstimate } from './integrations.js';
 import { logItems, localTime } from './daily.js';
+import { guessMeal } from './moves.js';
 import { fridgeIdeas, formatIdeas } from './fridge.js';
 import { badgeText } from './nebius.js';
 import { parseDiet } from './food.js';
@@ -38,7 +39,7 @@ export function configFromEnv(env = process.env) {
 }
 
 const WORKOUT_ID = /^[A-Za-z0-9_-]{12}$/;
-const PRIVATE_INTENTS = /^(body_|numbers_|onboard_pace|custom_kcal)/;
+const PRIVATE_INTENTS = /^(body_|numbers_|onboard_pace|custom_kcal|dashboard)/; // dashboard: the reply holds a private link
 
 // Quick-reply buttons for the web test, matched to what the coach just asked.
 // label = what the button shows, text = what it sends.
@@ -128,11 +129,42 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
   const mealsPage = fs.readFileSync(new URL('../public/meals.html', import.meta.url), 'utf8');
   const fridgePage = fs.readFileSync(new URL('../public/fridge.html', import.meta.url), 'utf8');
   const listPage = fs.readFileSync(new URL('../public/list.html', import.meta.url), 'utf8');
+  const mePage = fs.readFileSync(new URL('../public/me.html', import.meta.url), 'utf8');
   // The fridge feature runs only on Nebius Token Factory (open models). Other AI keys don't count.
   const nebius = config.llmProvider === 'nebius' ? { fetchImpl, apiKey: config.llmApiKey, baseUrl: config.llmBaseUrl, model: config.llmModel } : {};
 
   // ---------- Shared grocery lists (public by link): only food names, nothing personal.
   const LIST_ID = /^[A-Za-z0-9_-]{12}$/;
+  const DASH_ID = /^[A-Za-z0-9_-]{22}$/;
+
+  // Progress page data: day-by-day workouts and food, for the private /me/<token> link.
+  function meView(token) {
+    const rec = DASH_ID.test(token) ? store.getWorkout(`d:${token}`) : null;
+    const state = rec && !rec.revoked ? store.getChat(rec.chatKey) : null;
+    if (!state || state.dashToken !== token) return null;
+    const p = state.profile ?? {};
+    const t = p.targets && !p.targets.minor ? p.targets : null;
+    const hide = !!p.hideNumbers;
+    const tz = state.reminders?.tz ?? config.tz;
+    const days = Object.entries(state.days ?? {})
+      .filter(([, d]) => d.workouts?.length || d.food?.length)
+      .sort(([a], [b]) => (a < b ? 1 : -1))
+      .map(([date, d]) => ({
+        date,
+        workouts: (d.workouts ?? []).map((w) => ({ type: w.type, minutes: w.minutes ?? null, kcal: hide ? null : w.kcal ?? null, source: w.source })),
+        food: (d.food ?? []).map((f) => ({ name: f.name, ...(hide ? {} : { kcal: f.kcal ?? null, protein: f.protein ?? null }), ...(f.meal ? { meal: f.meal } : {}) })),
+      }));
+    return {
+      today: localTime(now(), tz).date,
+      timezone: tz,
+      weekStartsOn: 1,
+      botNumber: config.linqNumber || null,
+      profile: { goal: p.goal ?? null, calorieTarget: hide ? null : t?.kcal ?? null, proteinTarget: hide ? null : t?.protein ?? null, hideNumbers: hide },
+      streak: state.streak ?? 0,
+      totalWorkouts: state.total ?? 0,
+      days,
+    };
+  }
   function addToList(id, names) {
     const rec = store.getWorkout(`g:${id}`) ?? { items: [], createdAt: now().toISOString() };
     for (const name of names.map((n) => String(n).trim().slice(0, 60)).filter(Boolean)) {
@@ -171,6 +203,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
   async function reply(chatKey, text) {
     const workoutId = crypto.randomBytes(9).toString('base64url');
     const result = handle(store.getChat(chatKey), text, {
+      dashId: crypto.randomBytes(16).toString('base64url'), dashUrl: (id) => `${config.publicBaseUrl}/me/${id}`,
       now: now(), tz: config.tz, workoutId, workoutUrl: (id) => `${config.publicBaseUrl}/w/${id}`,
       mealId: workoutId, mealUrl: (id) => `${config.publicBaseUrl}/m/${id}`,
       listUrl: (id) => `${config.publicBaseUrl}/g/${id}`,
@@ -186,6 +219,13 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     if (listAdd) {
       delete result.state.food.listAdd;
       addToList(result.state.food.listId, listAdd);
+    }
+    // Private progress link: map the token to this chat; a replaced token stops working.
+    const dash = result.state.dashToken;
+    if (dash && store.getWorkout(`d:${dash}`)?.chatKey !== chatKey) store.saveWorkout(`d:${dash}`, { chatKey, createdAt: now().toISOString() });
+    if (result.state.oldDashToken) {
+      store.saveWorkout(`d:${result.state.oldDashToken}`, { revoked: true });
+      delete result.state.oldDashToken;
     }
     store.setChat(chatKey, result.state);
     if (result.intent === 'plan') {
@@ -216,7 +256,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       if (items) {
         const state = store.getChat(chatKey);
         const date = localTime(now(), state.reminders?.tz ?? config.tz).date;
-        replies = [logItems(state, items, { date, source: 'ai' })];
+        replies = [logItems(state, items, { date, source: 'ai', meal: guessMeal(text.toLowerCase()) })];
         store.setChat(chatKey, state);
         return { intent: 'eatlog', replies };
       }
@@ -480,6 +520,13 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
         const r = await fridgeDemo(body, String(req.headers['x-forwarded-for'] ?? req.socket?.remoteAddress ?? 'local').split(',')[0].trim());
         return send(r.status, r.body);
       }
+      const mePath = url.pathname.match(/^\/me\/([^/]+)$/);
+      if (req.method === 'GET' && mePath) return send(200, mePage, 'text/html; charset=utf-8');
+      const meApi = url.pathname.match(/^\/api\/me\/([^/]+)$/);
+      if (req.method === 'GET' && meApi) {
+        const view = meView(meApi[1]);
+        return view ? send(200, view) : send(404, { error: 'not_found' });
+      }
       const gPage = url.pathname.match(/^\/g\/([^/]+)$/);
       if (req.method === 'GET' && gPage) return send(200, listPage, 'text/html; charset=utf-8');
       const gApi = url.pathname.match(/^\/api\/g\/([^/]+)$/);
@@ -526,7 +573,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     }
   }
 
-  return { http, linqWebhook, brain, reply, workoutView, finishWorkout, mealView, runSchedule, fridgeDemo, listView };
+  return { http, linqWebhook, brain, reply, workoutView, finishWorkout, mealView, runSchedule, fridgeDemo, listView, meView };
 }
 
 function readBody(req, limit) {

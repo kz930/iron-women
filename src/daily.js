@@ -2,6 +2,7 @@
 
 import { parseEatOut, describeItem } from './eatout.js';
 import { recipeById } from './food.js';
+import { recordFood, undoFood, guessMeal } from './moves.js';
 
 export const DEFAULT_MORNING = 8 * 60; // 8:00 am
 export const DEFAULT_EVENING = 21 * 60; // 9:00 pm
@@ -69,9 +70,11 @@ export function todaysLog(state, date) {
 
 const n = (x) => Math.round(x).toLocaleString('en-US');
 
-export function logItems(state, items, { date, source = 'estimate' }) {
+export function logItems(state, items, { date, source = 'estimate', meal = null }) {
   const log = todaysLog(state, date);
-  log.entries.push(...items.map((i) => ({ name: describeItem(i), kcal: i.kcal, protein: i.protein, source })));
+  const entries = items.map((i) => ({ name: describeItem(i), kcal: i.kcal, protein: i.protein, source }));
+  log.entries.push(...entries);
+  recordFood(state, date, entries.map((e) => ({ ...e, ...(meal ? { meal } : {}) })));
   log.entries = log.entries.slice(-30);
   return logReply(state, items);
 }
@@ -109,6 +112,7 @@ export function handleFoodLog(state, t, { date }) {
   if (/^(undo|oops|wrong|delete last|remove last)\b/.test(t)) {
     const log = todaysLog(state, date);
     const gone = log.entries.pop();
+    if (gone) undoFood(state, date);
     return { intent: 'eatlog_undo', text: gone ? `Removed: ${gone.name} ✅` : 'Nothing to undo today.' };
   }
   if (!EAT_WORDS.test(t) || NOT_EATING.test(t)) return null;
@@ -116,12 +120,13 @@ export function handleFoodLog(state, t, { date }) {
   // "I ate my lunch" / "had the dinner": the planned meal from MEALS.
   const planned = t.match(/\b(?:ate|had)\s+(?:my |the |today'?s )?(breakfast|lunch|dinner|snack)\b(?!\s+(?:at|out|with))/);
   const items = parseEatOut(t);
+  const meal = guessMeal(t);
   if (planned && !items.length) {
     const r = state.food?.plan ? recipeById(state.food.plan[planned[1]]) : null;
-    if (r) return { intent: 'eatlog', text: logItems(state, [{ name: r.name, kcal: r.kcal, protein: r.protein, qty: 1 }], { date, source: 'plan' }) };
+    if (r) return { intent: 'eatlog', text: logItems(state, [{ name: r.name, kcal: r.kcal, protein: r.protein, qty: 1 }], { date, source: 'plan', meal: planned[1] }) };
     return { intent: 'eatlog_ask', text: `What did you have for ${planned[1]}? For example: "a chicken burrito and a latte".` };
   }
-  if (items.length) return { intent: 'eatlog', text: logItems(state, items, { date }) };
+  if (items.length) return { intent: 'eatlog', text: logItems(state, items, { date, meal }) };
   // Something we don't know: the app may ask the AI for an estimate. This is the fallback reply.
   return { intent: 'eatlog_ai', text: "I couldn't estimate that one. Try naming the dish and size, like \"a chicken burrito and a latte\" or \"2 slices of pizza\"." };
 }

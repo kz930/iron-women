@@ -5,6 +5,7 @@ import {
 } from './food.js';
 import { parseEatOut, describeItem } from './eatout.js';
 import { builtInIdeas, splitHaveLacking, formatIdeas, formatPick } from './fridge.js';
+import { parseMove, estimateKcal, recordWorkout, movedToday } from './moves.js';
 import { parseBody, computeTargets, formatTargets, describeMissing, parsePace, parseCustomKcal, PACES, KCAL_MIN, KCAL_MAX } from './body.js';
 import {
   localTime, fmtClock, parseClock, parseZone, ZONE_NAMES, reminderState, handleFoodLog, logTotals, todaysLog,
@@ -398,6 +399,25 @@ function weekDone(state, today) {
 
 const fmtN = (x) => Math.round(x).toLocaleString('en-US');
 
+function logMove(state, move, { now, tz, date }) {
+  const today = dateKey(now, tz);
+  const yesterday = dateKey(new Date(now.getTime() - 86400000), tz);
+  const kcal = move.kcal ?? estimateKcal(move, state.profile?.body?.weightKg);
+  recordWorkout(state, date, { type: move.type, minutes: move.minutes, kcal, kcalSource: move.kcal ? 'you' : 'estimate', source: 'self', ...(move.steps ? { steps: move.steps } : {}) });
+  const first = state.lastDate !== today;
+  if (first) {
+    state.streak = state.lastDate === yesterday ? state.streak + 1 : 1;
+    state.lastDate = today;
+    state.history = [...(state.history ?? []), today].slice(-60);
+  }
+  state.total += 1;
+  const hide = state.profile?.hideNumbers;
+  const what = move.steps ? `${move.steps.toLocaleString('en-US')} steps (~${move.minutes} min)` : `${move.minutes} min`;
+  const burn = hide ? '' : ` · ${move.kcal ? '' : '~'}${fmtN(kcal)} cal burned`;
+  return `✅ Logged: ${move.type} · ${what}${burn}\n🔥 Streak: ${plural(state.streak, 'day')} · Workouts: ${state.total}${weekLine(state, today)}` +
+    (first ? '' : '\nNice, more movement today 💪') + '\nText DASHBOARD to see your week.';
+}
+
 // 🌙 Evening: did you train, what did you eat, how does it compare with your target.
 export function summaryMessage(state, { now = new Date(), tz = 'America/Los_Angeles' } = {}) {
   const userTz = state.reminders?.tz ?? tz;
@@ -407,10 +427,16 @@ export function summaryMessage(state, { now = new Date(), tz = 'America/Los_Ange
   const lines = [`🌙 Your day (${weekday})`];
 
   const trained = state.lastDate === date;
+  const moves = movedToday(state, date);
   const week = state.profile?.days ? ` · This week ${weekDone(state, date)}/${state.profile.days}` : '';
   lines.push(trained
     ? `🏋️ Workout: done ✅ · Streak ${plural(state.streak, 'day')} 🔥${week}`
     : `🏋️ Workout: not today. Rest days count too.${week ? ` (${week.slice(3)})` : ''}`);
+  if (moves.length) {
+    const mins = moves.reduce((a, m) => a + (m.minutes ?? 0), 0);
+    const burned = moves.reduce((a, m) => a + (m.kcal ?? 0), 0);
+    lines.push(`🏃 Moved: ${moves.map((m) => `${m.type} ${m.minutes} min`).join(', ')}${moves.length > 1 ? ` (${mins} min total)` : ''}${hide || !burned ? '' : ` · ~${fmtN(burned)} cal burned`}`);
+  }
 
   todaysLog(state, date);
   const tot = logTotals(state);
@@ -784,7 +810,7 @@ function moreLine(f) {
 }
 
 // Options: workoutId + workoutUrl(id) let the app attach a link to each new workout page.
-export function handle(prev, text, { now = new Date(), tz = 'America/Los_Angeles', workoutId = null, workoutUrl = null, mealId = null, mealUrl = null, listUrl = null } = {}) {
+export function handle(prev, text, { now = new Date(), tz = 'America/Los_Angeles', workoutId = null, workoutUrl = null, mealId = null, mealUrl = null, listUrl = null, dashId = null, dashUrl = null } = {}) {
   const state = structuredClone(prev ?? newState());
   let raw = String(text ?? '').trim().slice(0, 500);
   let t = raw.toLowerCase();
@@ -853,6 +879,22 @@ export function handle(prev, text, { now = new Date(), tz = 'America/Los_Angeles
   if (!inSetup) {
     const daily = handleReminderCommands(state, t, { now, tz, mealId, mealUrl });
     if (daily) return out(daily.intent, daily.text);
+    // "ran 30 min", "did yoga for 45 minutes, 200 cal": a workout she did on her own.
+    const move = parseMove(t);
+    if (move && !(state.active && /\b(done|finished|completed?)\b/.test(t))) return out('move_log', logMove(state, move, { now, tz, date: local.date }));
+    // Private progress page link.
+    if (/^(dashboard|my dashboard|my progress|progress page|progress link|new link|my link)$/.test(t)) {
+      const fresh = t === 'new link';
+      if (!state.dashToken || fresh) {
+        if (!dashId) return out('dashboard_off', 'Your progress page is not available right now. Try again later.');
+        if (fresh && state.dashToken) state.oldDashToken = state.dashToken;
+        state.dashToken = dashId;
+      }
+      const url = dashUrl ? dashUrl(state.dashToken) : null;
+      return out(fresh ? 'dashboard_new' : 'dashboard',
+        (fresh ? '🔒 New private link. The old one no longer works.\n' : '📊 Your progress: today, this week and this month.\n') +
+        (url ?? '') + '\nOnly people with this link can see it. Text NEW LINK anytime to change it.');
+    }
     const logged = handleFoodLog(state, t, { date: local.date });
     if (logged) return out(logged.intent, logged.text);
   }
@@ -1035,6 +1077,11 @@ export function handle(prev, text, { now = new Date(), tz = 'America/Los_Angeles
     if (state.lastDate !== today) state.streak = state.lastDate === yesterday ? state.streak + 1 : 1;
     state.lastDate = today;
     state.total += 1;
+    const w = state.active;
+    recordWorkout(state, localTime(now, state.reminders?.tz ?? tz).date, {
+      type: `Strength: ${FOCUS_LABEL[w.focus] ?? 'full body'}`, minutes: w.minutes,
+      kcal: estimateKcal({ met: 5, minutes: w.minutes }, state.profile?.body?.weightKg), source: 'coach',
+    });
     state.active = null;
     state.history = [...(state.history ?? []), today].slice(-60);
     const fb = feedbackOf(t);

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4e2e1d">
+<meta name="robots" content="noindex">
+<title>My progress · Iron Women</title>
+<!-- Simple placeholder. The full Today / Week / Month dashboard (built with Shelled) replaces this file. -->
+<style>
+  :root { --ink:#3b2a20; --muted:#75645a; --bg:#f6f1ea; --card:#fffdfa; --line:#eadfd3; --accent:#8a5a3b; --good:#4f7a52; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 560px; margin: 0 auto; padding: 24px 16px 40px; }
+  h1 { margin: 0 0 4px; font-size: 1.6rem; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .card { background: var(--card); border-radius: 18px; padding: 16px; margin-bottom: 12px; box-shadow: 0 4px 16px rgba(78,46,29,.07); }
+  h2 { font-size: 1rem; margin: 0 0 8px; }
+  ul { margin: 0; padding-left: 18px; }
+  li { margin: 4px 0; }
+  .muted { color: var(--muted); }
+  .btn { display: inline-block; margin: 6px 6px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 700; }
+  footer { color: var(--muted); font-size: .85rem; margin-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>My progress</h1>
+  <p class="sub" id="sub">Loading…</p>
+  <div id="out"></div>
+  <footer>Only people with this link can see this page. Text NEW LINK to the coach to change it.</footer>
+</main>
+<script>
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const token = location.pathname.split('/').pop();
+  const out = document.getElementById('out');
+  const sub = document.getElementById('sub');
+  const sms = (num, body) => `sms:${num}&body=${encodeURIComponent(body)}`;
+  function addDays(date, n) { const d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  fetch('/api/me/' + encodeURIComponent(token)).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((d) => {
+    sub.textContent = `🔥 ${d.streak}-day streak · ${d.totalWorkouts} workouts`;
+    const day = d.days.find((x) => x.date === d.today) ?? { workouts: [], food: [] };
+    const hide = d.profile.hideNumbers;
+    const weekStart = (() => { const w = new Date(d.today + 'T12:00:00Z').getUTCDay(); return addDays(d.today, -((w + 6) % 7)); })();
+    const week = d.days.filter((x) => x.date >= weekStart && x.date <= d.today);
+    const wk = week.flatMap((x) => x.workouts);
+    const mins = (list) => list.reduce((a, w) => a + (w.minutes ?? 0), 0);
+    const kcal = (list) => list.reduce((a, w) => a + (w.kcal ?? 0), 0);
+    const eaten = day.food.reduce((a, f) => a + (f.kcal ?? 0), 0);
+    const btns = d.botNumber ? `<a class="btn" href="${esc(sms(d.botNumber, 'I did '))}">Log a workout</a><a class="btn" href="${esc(sms(d.botNumber, 'I had '))}">Log food</a>` : '';
+    out.innerHTML = `
+      <section class="card"><h2>Today: move</h2>${day.workouts.length
+        ? `<ul>${day.workouts.map((w) => `<li>${esc(w.type)} · ${esc(w.minutes)} min${hide || w.kcal == null ? '' : ` · ~${esc(w.kcal)} cal`} <span class="muted">(${w.source === 'coach' ? 'coach plan' : 'you logged'})</span></li>`).join('')}</ul>`
+        : '<p class="muted">Nothing logged yet today.</p>'}</section>
+      <section class="card"><h2>Today: food</h2>${day.food.length
+        ? `<ul>${day.food.map((f) => `<li>${esc(f.name)}${hide || f.kcal == null ? '' : ` · ${esc(f.kcal)} cal`}</li>`).join('')}</ul>${hide ? '' : `<p class="muted">About ${eaten} cal${d.profile.calorieTarget ? ` of ${d.profile.calorieTarget}` : ''}</p>`}`
+        : '<p class="muted">No food logged yet today. Text what you ate, like "I had a burrito for lunch".</p>'}</section>
+      <section class="card"><h2>This week</h2><p>${wk.length} workouts · ${mins(wk)} min${hide ? '' : ` · ~${kcal(wk)} cal burned`} · food logged on ${week.filter((x) => x.food.length).length} days</p>${btns}</section>`;
+  }).catch(() => {
+    sub.textContent = 'This link has expired.';
+    out.innerHTML = '<section class="card"><p>Text DASHBOARD to the coach for a new one.</p></section>';
+  });
+</script>
+</body>
+</html>

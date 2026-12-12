@@ -1,0 +1,87 @@
+// Workouts she does on her own and texts in: "ran 30 min", "did yoga for 45 minutes, 200 cal",
+// "walked 8000 steps". Also the day-by-day history the progress page reads.
+
+// Rough calories per kg per hour (MET values from the Compendium of Physical Activities).
+const ACTIVITIES = [
+  { type: 'Run', met: 9.8, re: /\b(ran|run|running|jog(?:ged|ging)?|5k|10k)\b/ },
+  { type: 'Walk', met: 3.5, re: /\b(walk(?:ed|ing)?|steps)\b/ },
+  { type: 'Hike', met: 6, re: /\bhik(?:e|ed|ing)\b/ },
+  { type: 'Cycling', met: 7.5, re: /\b(bik(?:e|ed|ing)|cycl(?:e|ed|ing)|rode)\b/ },
+  { type: 'Spin', met: 8.5, re: /\b(spin|peloton)\b/ },
+  { type: 'Swim', met: 7, re: /\bsw(?:im|am|imming)\b/ },
+  { type: 'Yoga', met: 2.8, re: /\byoga\b/ },
+  { type: 'Pilates', met: 3, re: /\bpilates\b/ },
+  { type: 'HIIT', met: 8, re: /\b(hiit|crossfit|bootcamp|circuit)\b/ },
+  { type: 'Strength', met: 5, re: /\b(lift(?:ed|ing)?|weights?|strength|gym|leg day|upper body|lower body)\b/ },
+  { type: 'Dance', met: 5, re: /\b(danc(?:e|ed|ing)|zumba)\b/ },
+  { type: 'Boxing', met: 9, re: /\b(box(?:ed|ing)|kickboxing)\b/ },
+  { type: 'Rowing', met: 7, re: /\brow(?:ed|ing)\b/ },
+  { type: 'Climbing', met: 8, re: /\b(climb(?:ed|ing)?|boulder(?:ed|ing)?)\b/ },
+  { type: 'Stairs', met: 8, re: /\b(stairs|stairmaster|stair climber)\b/ },
+  { type: 'Elliptical', met: 5, re: /\belliptical\b/ },
+  { type: 'Tennis', met: 7, re: /\b(tennis|pickleball|badminton)\b/ },
+  { type: 'Sports', met: 6.5, re: /\b(basketball|soccer|volleyball|football)\b/ },
+];
+
+// It must sound done, not asked for: "I have 30 minutes, want legs" is a workout request.
+const DONE_CUE = /\b(ran|jogged|walked|hiked|swam|biked|cycled|rode|rowed|danced|lifted|climbed|boxed|did|went|played|finished|completed|just|today i|this morning i|logged?)\b/;
+const ASKING = /\?|\b(want|wanna|give me|can you|could you|plan|workout for|i have \d+|i've got \d+|i got \d+ ?min)\b/;
+
+export function parseMove(t) {
+  if (ASKING.test(t) || !DONE_CUE.test(t)) return null;
+  const act = ACTIVITIES.find((a) => a.re.test(t));
+  if (!act) return null;
+  let minutes = null;
+  const h = t.match(/(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hours?)\b(?:\s*(?:and\s*)?(\d+)\s*(?:m|min|mins|minutes?)\b)?/);
+  const m = t.match(/(\d+)\s*(?:m|min|mins|minutes?)\b/);
+  if (h) minutes = Math.round(Number(h[1]) * 60 + Number(h[2] ?? 0));
+  else if (m) minutes = Number(m[1]);
+  const steps = t.match(/(\d[\d,]*)\s*(?:k\s*)?steps\b/);
+  let stepCount = null;
+  if (steps) stepCount = Number(steps[1].replace(/,/g, '')) * (/\d\s*k\s*steps/.test(t) ? 1000 : 1);
+  if (!minutes && stepCount) minutes = Math.round(stepCount / 100); // about 100 steps a minute
+  if (!(minutes >= 1 && minutes <= 600)) return null;
+  const cal = t.match(/(\d{2,4})\s*(?:cal|cals|kcal|calories)\b/);
+  const kcal = cal && Number(cal[1]) <= 3000 ? Number(cal[1]) : null;
+  return { type: act.type, met: act.met, minutes, kcal, steps: stepCount };
+}
+
+export function estimateKcal({ met, minutes }, weightKg) {
+  const kg = weightKg >= 30 && weightKg <= 250 ? weightKg : 65;
+  return Math.round(met * kg * (minutes / 60));
+}
+
+// ---------- Day-by-day history (92 days)
+export const KEEP_DAYS = 92;
+
+export function dayRecord(state, date) {
+  const days = (state.days ??= {});
+  const d = (days[date] ??= { workouts: [], food: [] });
+  const keys = Object.keys(days).sort();
+  for (const k of keys.slice(0, Math.max(0, keys.length - KEEP_DAYS))) delete days[k];
+  return d;
+}
+
+export function recordWorkout(state, date, w) {
+  const d = dayRecord(state, date);
+  d.workouts.push(w);
+  d.workouts = d.workouts.slice(-20);
+}
+
+export function recordFood(state, date, entries) {
+  const d = dayRecord(state, date);
+  d.food.push(...entries);
+  d.food = d.food.slice(-40);
+}
+
+export function undoFood(state, date) {
+  state.days?.[date]?.food?.pop();
+}
+
+export function movedToday(state, date) {
+  return state.days?.[date]?.workouts ?? [];
+}
+
+export function guessMeal(t) {
+  return t.match(/\b(breakfast|lunch|dinner|snack)\b/)?.[1] ?? null;
+}
