@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createApp, configFromEnv } from '../src/app.js';
+import { Store } from '../src/store.js';
+import { EXERCISES } from '../src/exercises.js';
+import { buildWorkout } from '../src/brain.js';
+
+const NOW = new Date('2026-12-12T20:00:00Z');
+
+function setup() {
+  const config = { ...configFromEnv({}), personHashSecret: 'x', publicBaseUrl: 'https://iron.example' };
+  const store = new Store(null);
+  const app = createApp({ config, store, fetchImpl: async () => ({ ok: true }), now: () => NOW });
+  return { app, store };
+}
+
+test('every exercise the coach can pick has a how-to guide', () => {
+  const names = new Set();
+  for (const equipment of ['bodyweight', 'dumbbells', 'bands', 'gym']) {
+    for (const focus of ['full', 'lower', 'upper', 'back', 'arms', 'core']) {
+      for (const goal of [null, 'fat_loss', 'muscle', 'strength', 'health']) {
+        for (let seed = 0; seed < 12; seed++) {
+          buildWorkout({ minutes: 60, equipment, focus, level: 2, seed, goal }).exercises.forEach((e) => names.add(e.name));
+        }
+      }
+    }
+  }
+  const missing = [...names].filter((n) => !EXERCISES[n]);
+  assert.deepEqual(missing, []);
+  for (const n of names) assert.equal(EXERCISES[n].steps.length, 3, n);
+});
+
+test('a workout reply includes a link and short cues; the page API returns the how-to', async () => {
+  const { app } = setup();
+  const r = await app.brain({ text: '30 min at home, legs', session: 's1' });
+  const text = r.body.replies[0];
+  assert.match(text, /Bodyweight squats: 3 rounds × 12 times \(sit back like into a chair\)/);
+  const id = text.match(/https:\/\/iron\.example\/w\/([A-Za-z0-9_-]{12})/)[1];
+
+  const view = app.workoutView(id);
+  assert.match(view.title, /30-min Legs & glutes workout/);
+  assert.equal(view.status, 'open');
+  assert.equal(view.circuit, false);
+  const squat = view.exercises.find((e) => e.name === 'Bodyweight squats');
+  assert.equal(squat.sets, 3);
+  assert.equal(squat.holdSec, null);
+  assert.equal(squat.steps.length, 3);
+  assert.match(squat.demo, /^https:\/\/www\.youtube\.com\/results\?search_query=/);
+  const wall = view.exercises.find((e) => e.name === 'Wall sit');
+  assert.equal(wall.holdSec, 40);
+  assert.ok(!JSON.stringify(view).includes('s1')); // no chat or person ids on the public page
+});
+
+test('finishing on the page logs once, with feedback; a replaced or unknown link fails safely', async () => {
+  const { app, store } = setup();
+  const first = (await app.brain({ text: '20 min home', session: 's2' })).body.replies[0];
+  const id1 = first.match(/\/w\/([A-Za-z0-9_-]{12})/)[1];
+
+  const done = await app.finishWorkout(id1, { feedback: 'easy' });
+  assert.equal(done.status, 200);
+  assert.match(done.body.message, /Logged! Streak: 1 day/);
+  assert.equal(store.getChat('web:s2').level, 3);
+
+  const again = await app.finishWorkout(id1, { feedback: 'easy' });
+  assert.equal(again.body.already, true);
+  assert.equal(store.getChat('web:s2').total, 1);
+
+  const a = (await app.brain({ text: '20 min home', session: 's3' })).body.replies[0].match(/\/w\/([A-Za-z0-9_-]{12})/)[1];
+  await app.brain({ text: '25 min home', session: 's3' }); // newer workout replaces it
+  assert.equal((await app.finishWorkout(a, {})).status, 409);
+  assert.equal((await app.finishWorkout('nope', {})).status, 404);
+  assert.equal(app.workoutView('../../etc'), null);
+});
+
+test('web test reply buttons match what the coach just asked', async () => {
+  const { app } = setup();
+  const labels = async (text) => (await app.brain({ text, session: 'chips' })).body.suggestions.map((s) => s.label);
+  assert.deepEqual(await labels('hi'), ['1 · Lose fat', '2 · Build muscle', '3 · Get stronger', '4 · Feel healthier']);
+  assert.deepEqual(await labels('2'), ['1 · Just starting', '2 · Sometimes', '3 · Regularly']);
+  assert.equal((await labels('2'))[0], '2 days a week');
+  assert.equal((await labels('3'))[0], 'Skip this');
+  assert.equal((await labels('skip'))[0], '1 · I eat everything');
+  assert.equal((await labels('1'))[0], '1 · Yes please');
+  assert.equal((await labels('2'))[0], '30 min at home, legs');
+  assert.equal((await labels('I have 30 minutes at home and want to work my legs'))[0], 'I finished it 💪');
+  assert.equal((await labels('done'))[0], 'What should I eat today?');
+});

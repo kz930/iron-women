@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4e2e1d">
+<title>Your workout · Iron Women</title>
+<meta name="description" content="Your Iron Women workout, one move at a time.">
+<style>
+  :root {
+    --ink:#2a1d16; --muted:#75645a; --bg:#f6f0e9; --card:#fffdfa; --line:#eadfd3;
+    --brand:#6b4129; --brand-2:#b07a52; --brand-soft:#f1e4d6; --good:#1f7a4d; --good-soft:#e3f3ea; --warn:#fff4df; --warn-ink:#8a5a00;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
+  .screen { max-width: 560px; margin: 0 auto; min-height: 100%; display: flex; flex-direction: column; }
+  .hidden { display: none !important; }
+
+  /* Header */
+  .hero { background: linear-gradient(135deg, #4e2e1d 0%, #8a5a3b 100%); color: #fff; padding: 28px 22px 26px; border-radius: 0 0 28px 28px; }
+  .brand { font-size: .75rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; opacity: .85; }
+  .hero h1 { font-size: 1.9rem; line-height: 1.15; margin: 8px 0 14px; letter-spacing: -.02em; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { background: rgba(255,255,255,.18); border-radius: 999px; padding: 4px 11px; font-size: .82rem; font-weight: 600; }
+
+  .body { padding: 20px 18px 120px; flex: 1; }
+  .section-title { font-size: .78rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 6px 2px 10px; }
+  .plan { background: var(--card); border-radius: 20px; padding: 6px 0; box-shadow: 0 1px 0 var(--line); }
+  .plan-row { display: flex; align-items: center; gap: 14px; padding: 12px 16px; }
+  .plan-row + .plan-row { border-top: 1px solid var(--line); }
+  .badge { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); font-weight: 800; display: grid; place-items: center; font-size: .9rem; }
+  .plan-row .name { font-weight: 600; }
+  .plan-row .dose { color: var(--muted); font-size: .88rem; }
+  .note { margin-top: 14px; background: var(--card); border-radius: 16px; padding: 14px 16px; font-size: .92rem; color: var(--muted); }
+  .note b { color: var(--ink); }
+
+  /* Bottom action */
+  .dock { position: fixed; left: 0; right: 0; bottom: 0; padding: 14px 18px calc(16px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--bg) 70%, rgba(246,240,233,0)); }
+  .dock-inner { max-width: 524px; margin: 0 auto; display: flex; gap: 10px; }
+  .btn { flex: 1; border: 0; border-radius: 18px; padding: 17px 18px; font-size: 1.08rem; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .btn-primary { background: var(--ink); color: #fff; }
+  .btn-brand { background: var(--brand); color: #fff; }
+  .btn-ghost { background: var(--card); color: var(--ink); flex: 0 0 auto; padding: 17px 18px; }
+  .btn:active { transform: scale(.98); }
+
+  /* Player */
+  .topbar { display: flex; align-items: center; gap: 12px; padding: 16px 18px 6px; }
+  .icon-btn { border: 0; background: var(--card); width: 40px; height: 40px; border-radius: 50%; font-size: 1.1rem; cursor: pointer; color: var(--ink); }
+  .segments { flex: 1; display: flex; gap: 4px; }
+  .segments span { flex: 1; height: 6px; border-radius: 999px; background: var(--line); }
+  .segments span.done { background: var(--brand); }
+  .segments span.now { background: var(--brand-2); opacity: .55; }
+  .move { padding: 18px 18px 130px; flex: 1; }
+  .kicker { color: var(--brand); font-weight: 700; font-size: .88rem; }
+  .move h2 { font-size: 1.85rem; line-height: 1.15; margin: 6px 0 4px; letter-spacing: -.02em; }
+  .muscles { color: var(--muted); font-size: .9rem; }
+  .target { margin: 22px 0 18px; background: var(--card); border-radius: 24px; padding: 22px; text-align: center; }
+  .target .big { font-size: 3.4rem; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+  .target .unit { color: var(--muted); font-weight: 600; margin-top: 6px; }
+  .set-dots { display: flex; justify-content: center; gap: 8px; margin-top: 16px; }
+  .set-dots span { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+  .set-dots span.done { background: var(--good); }
+  .set-dots span.now { background: var(--brand); transform: scale(1.3); }
+  details { background: var(--card); border-radius: 20px; padding: 4px 18px; }
+  details + details { margin-top: 10px; }
+  summary { cursor: pointer; font-weight: 700; padding: 14px 0; list-style: none; display: flex; justify-content: space-between; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: '+'; color: var(--muted); font-weight: 400; font-size: 1.3rem; line-height: 1; }
+  details[open] summary::after { content: '−'; }
+  details ol { margin: 0 0 12px; padding-left: 1.2rem; }
+  details li { margin-bottom: 6px; }
+  .avoid { background: var(--warn); color: var(--warn-ink); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; font-size: .92rem; }
+  .demo { display: inline-block; margin-bottom: 14px; color: var(--brand); font-weight: 700; text-decoration: none; }
+
+  /* Timer (rest + holds) */
+  .timer { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 18px 140px; text-align: center; }
+  .timer .label { font-size: .85rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .ring { position: relative; width: 240px; height: 240px; margin: 18px 0; }
+  .ring svg { transform: rotate(-90deg); }
+  .ring .track { stroke: var(--line); }
+  .ring .bar { stroke: var(--brand); transition: stroke-dashoffset 1s linear; }
+  .ring.hold .bar { stroke: var(--brand-2); }
+  .ring .count { position: absolute; inset: 0; display: grid; place-items: center; font-size: 3.6rem; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+  .next { color: var(--muted); }
+  .next b { color: var(--ink); }
+
+  /* Finish */
+  .finish { flex: 1; padding: 40px 22px 40px; text-align: center; }
+  .finish .emoji { font-size: 3.4rem; }
+  .finish h2 { font-size: 1.8rem; margin: 10px 0 6px; letter-spacing: -.02em; }
+  .feel { display: grid; gap: 10px; margin-top: 22px; }
+  .feel .btn { width: 100%; }
+  .result { margin-top: 20px; background: var(--good-soft); color: var(--good); border-radius: 16px; padding: 14px; font-weight: 600; white-space: pre-wrap; }
+  .foot { color: var(--muted); font-size: .78rem; text-align: center; margin-top: 26px; }
+  .empty { padding: 120px 24px; text-align: center; color: var(--muted); }
+  button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid var(--brand-2); outline-offset: 2px; }
+</style>
+</head>
+<body>
+
+<!-- 1. Overview -->
+<div class="screen hidden" id="overview">
+  <header class="hero">
+    <div class="brand">Iron Women</div>
+    <h1 id="title"></h1>
+    <div class="chips" id="chips"></div>
+  </header>
+  <div class="body">
+    <div class="section-title">Today's moves</div>
+    <div class="plan" id="plan"></div>
+    <div class="note" id="howNote"></div>
+    <div class="note"><b>Warm up first (3 min):</b> march in place, arm circles and a few easy squats.</div>
+    <p class="foot">A fitness guide, not medical advice. Stop if anything hurts.</p>
+  </div>
+  <div class="dock"><div class="dock-inner"><button class="btn btn-brand" id="startBtn">Start workout</button></div></div>
+</div>
+
+<!-- 2. Get ready for a move -->
+<div class="screen hidden" id="player">
+  <div class="topbar">
+    <button class="icon-btn" id="backBtn" aria-label="Back to overview">✕</button>
+    <div class="segments" id="segments" aria-hidden="true"></div>
+    <button class="icon-btn" id="soundBtn" aria-label="Voice coach on or off">🔊</button>
+  </div>
+  <div class="move">
+    <div class="kicker" id="kicker"></div>
+    <h2 id="moveName"></h2>
+    <div class="muscles" id="moveMuscles"></div>
+    <div class="target">
+      <div class="big" id="targetBig"></div>
+      <div class="unit" id="targetUnit"></div>
+      <div class="set-dots" id="setDots"></div>
+    </div>
+    <details id="howTo"><summary>How to do it</summary><ol id="steps"></ol><div class="avoid" id="avoid"></div><a class="demo" id="demo" target="_blank" rel="noopener">▶ Watch a demo video</a></details>
+  </div>
+  <div class="dock"><div class="dock-inner">
+    <button class="btn btn-ghost" id="skipMoveBtn">Skip move</button>
+    <button class="btn btn-primary" id="actionBtn">▶ Start</button>
+  </div></div>
+</div>
+
+<!-- 3. Follow along: counting reps, holding, or resting -->
+<div class="screen hidden" id="timer">
+  <div class="timer">
+    <div class="label" id="timerLabel"></div>
+    <div class="ring" id="ring">
+      <svg width="240" height="240" viewBox="0 0 240 240" aria-hidden="true">
+        <circle class="track" cx="120" cy="120" r="108" fill="none" stroke-width="14"/>
+        <circle class="bar" id="ringBar" cx="120" cy="120" r="108" fill="none" stroke-width="14" stroke-linecap="round"/>
+      </svg>
+      <div class="count"><div><div id="timerCount" role="timer" aria-live="off">0</div><div class="unit" id="timerUnit"></div></div></div>
+    </div>
+    <div class="next" id="timerNext"></div>
+  </div>
+  <div class="dock"><div class="dock-inner">
+    <button class="btn btn-ghost" id="pauseBtn">Pause</button>
+    <button class="btn btn-primary" id="timerMainBtn"></button>
+  </div></div>
+</div>
+
+<!-- 4. Finish -->
+<div class="screen hidden" id="finish">
+  <div class="finish">
+    <div class="emoji">🎉</div>
+    <h2>Workout complete!</h2>
+    <p class="next" id="finishSummary"></p>
+    <div class="feel" id="feel">
+      <div class="section-title" style="margin-top:18px">How did it feel?</div>
+      <button class="btn btn-ghost" data-fb="easy">😌 Too easy</button>
+      <button class="btn btn-brand" data-fb="right">💪 Just right</button>
+      <button class="btn btn-ghost" data-fb="hard">🥵 Too hard</button>
+    </div>
+    <div class="result hidden" id="result"></div>
+  </div>
+</div>
+
+<div class="empty hidden" id="empty">This workout link is not valid or has expired.<br>Text the coach for a new one.</div>
+
+<style>
+  .count .unit { font-size: 1rem; font-weight: 600; color: var(--muted); letter-spacing: 0; margin-top: 2px; text-align: center; }
+  .count > div { text-align: center; }
+  .icon-btn.off { opacity: .45; }
+</style>
+<script>
+const id = location.pathname.split('/').pop();
+const $ = (x) => document.getElementById(x);
+const screens = ['overview', 'player', 'timer', 'finish', 'empty'];
+const show = (name) => screens.forEach((s) => $(s).classList.toggle('hidden', s !== name));
+const fmt = (sec) => Math.floor(sec / 60) + ':' + String(Math.max(sec, 0) % 60).padStart(2, '0');
+const storeKey = 'iw-player-' + id;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+let data, queue = [], pos = 0;
+const timesOf = (e) => Number(String(e.dose).split('× ')[1]);       // "3 × 12" -> 12
+const amountText = (e) => e.holdSec ? `${e.holdSec} seconds` : `${timesOf(e)} times`;
+const roundsText = (e) => `${e.sets} rounds × ${amountText(e)}`;
+
+// ---------- Voice coach (like Keep's counting voice). Starts after the first tap, as browsers require.
+let voiceOn = localStorage.getItem('iw-voice') !== 'off';
+function say(text) {
+  if (!voiceOn || !('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'en-US'; u.rate = 1.05;
+  speechSynthesis.speak(u);
+}
+function paintVoice() { $('soundBtn').textContent = voiceOn ? '🔊' : '🔇'; $('soundBtn').classList.toggle('off', !voiceOn); }
+$('soundBtn').onclick = () => { voiceOn = !voiceOn; localStorage.setItem('iw-voice', voiceOn ? 'on' : 'off'); paintVoice(); if (!voiceOn) speechSynthesis?.cancel(); };
+
+// ---------- Order of rounds: one move at a time, or a circuit (one round of each move, then repeat)
+function buildQueue() {
+  const q = [];
+  const maxSets = Math.max(...data.exercises.map((e) => e.sets));
+  if (data.circuit) for (let s = 0; s < maxSets; s++) data.exercises.forEach((e, i) => s < e.sets && q.push({ i, s }));
+  else data.exercises.forEach((e, i) => { for (let s = 0; s < e.sets; s++) q.push({ i, s }); });
+  return q;
+}
+const save = () => localStorage.setItem(storeKey, String(pos));
+
+// ---------- Screen 1: overview
+function renderOverview() {
+  $('title').textContent = data.title;
+  $('chips').innerHTML = '';
+  [data.goal && '🎯 ' + data.goal, data.equipment, 'Level ' + data.level + '/5'].filter(Boolean)
+    .forEach((t) => { const c = document.createElement('span'); c.className = 'chip'; c.textContent = t; $('chips').appendChild(c); });
+  $('plan').innerHTML = '';
+  data.exercises.forEach((e, i) => {
+    const row = document.createElement('div');
+    row.className = 'plan-row';
+    row.innerHTML = `<div class="badge">${i + 1}</div><div><div class="name"></div><div class="dose"></div></div>`;
+    row.querySelector('.name').textContent = e.name;
+    row.querySelector('.dose').textContent = roundsText(e);
+    $('plan').appendChild(row);
+  });
+  $('howNote').innerHTML = data.circuit
+    ? `<b>How it works:</b> a circuit. Do one round of each move in a row, then start again from the top. The voice coach counts for you, and you rest ${data.restSec} seconds between moves.`
+    : `<b>How it works:</b> press start and follow along. The voice coach counts each time for you, then you rest ${data.restSec} seconds before the next round.`;
+  $('startBtn').textContent = pos > 0 && pos < queue.length ? 'Continue workout' : 'Start workout';
+  show('overview');
+}
+function totalMinutes() {
+  return queue.reduce((t, { i }) => { const e = data.exercises[i]; return t + (e.holdSec || timesOf(e) * pace()) + data.restSec; }, 180) / 60;
+}
+
+// ---------- Screen 2: get ready for this move
+function renderPlayer() {
+  const { i, s } = queue[pos];
+  const e = data.exercises[i];
+  $('segments').innerHTML = queue.map((_, k) => `<span class="${k < pos ? 'done' : k === pos ? 'now' : ''}"></span>`).join('');
+  $('kicker').textContent = `Move ${i + 1} of ${data.exercises.length} · Round ${s + 1} of ${e.sets}`;
+  $('moveName').textContent = e.name;
+  $('moveMuscles').textContent = e.muscles ? 'Works: ' + e.muscles : '';
+  $('targetBig').textContent = e.holdSec || timesOf(e);
+  $('targetUnit').textContent = e.holdSec ? 'seconds' : (e.name.includes('each') ? 'times (each side)' : 'times');
+  $('setDots').innerHTML = Array.from({ length: e.sets }, (_, k) => `<span class="${k < s ? 'done' : k === s ? 'now' : ''}"></span>`).join('');
+  $('steps').innerHTML = '';
+  e.steps.forEach((t) => { const li = document.createElement('li'); li.textContent = t; $('steps').appendChild(li); });
+  $('avoid').textContent = e.mistake ? 'Avoid: ' + e.mistake : '';
+  $('avoid').classList.toggle('hidden', !e.mistake);
+  $('demo').href = e.demo;
+  $('howTo').open = s === 0;
+  paintVoice();
+  show('player');
+  window.scrollTo(0, 0);
+}
+
+// ---------- Screen 3: follow along (reps, hold or rest)
+let tick = null, elapsed = 0, total = 0, mode = null, onDone = null, paused = false;
+const CIRC = 2 * Math.PI * 108;
+const pace = () => (data.goal === 'Get stronger' ? 4 : 3); // seconds per time; slower for strength
+
+function run(m, seconds, done) {
+  clearInterval(tick);
+  mode = m; elapsed = 0; total = seconds; onDone = done; paused = false;
+  $('ring').classList.toggle('hold', m !== 'rest');
+  $('ringBar').style.strokeDasharray = CIRC;
+  // Rest: "I'm ready" (end rest now) + "+15 seconds rest". Moving: "Pause" + "I finished".
+  $('pauseBtn').textContent = m === 'rest' ? "I'm ready" : 'Pause';
+  $('timerMainBtn').textContent = m === 'rest' ? '+15 sec rest' : 'I finished';
+  // During rest, "I'm ready" is the main (dark) button.
+  $('pauseBtn').className = 'btn ' + (m === 'rest' ? 'btn-primary' : 'btn-ghost');
+  $('timerMainBtn').className = 'btn ' + (m === 'rest' ? 'btn-ghost' : 'btn-primary');
+  show('timer');
+  paint();
+  tick = setInterval(step, 1000);
+}
+function step() {
+  if (paused) return;
+  elapsed += 1;
+  const left = total - elapsed;
+  if (mode === 'reps' && elapsed % pace() === 0) say(String(elapsed / pace()));
+  if (mode !== 'reps' && left === 10 && total > 15) say('10 seconds');
+  if (mode !== 'reps' && left > 0 && left <= 3) say(String(left));
+  paint();
+  if (left <= 0) finishStep(false);
+}
+function paint() {
+  const left = Math.max(total - elapsed, 0);
+  // Rest: the ring empties. Moving: the ring fills up.
+  $('ringBar').style.strokeDashoffset = mode === 'rest' ? CIRC * (1 - left / total) : CIRC * (1 - elapsed / total);
+  if (mode === 'reps') {
+    const e = data.exercises[queue[pos].i];
+    $('timerCount').textContent = Math.min(Math.floor(elapsed / pace()), timesOf(e));
+    $('timerUnit').textContent = `of ${timesOf(e)} times`;
+  } else {
+    $('timerCount').textContent = fmt(left);
+    $('timerUnit').textContent = mode === 'rest' ? 'rest' : 'hold';
+  }
+}
+function finishStep(early) {
+  clearInterval(tick); tick = null;
+  if (!early) beep();
+  const f = onDone; onDone = null; f && f();
+}
+$('pauseBtn').onclick = () => {
+  if (mode === 'rest') { speechSynthesis?.cancel(); return finishStep(true); } // I'm ready
+  paused = !paused;
+  $('pauseBtn').textContent = paused ? 'Resume' : 'Pause';
+  if (paused) speechSynthesis?.cancel();
+};
+$('timerMainBtn').onclick = () => {
+  if (mode === 'rest') { total += 15; paint(); say('15 more seconds'); }
+  else finishStep(true); // finished early
+};
+function beep() {
+  try { const ctx = new (window.AudioContext || window.webkitAudioContext)(); const o = ctx.createOscillator(); o.frequency.value = 880; o.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + .2); } catch {}
+  navigator.vibrate && navigator.vibrate(150);
+}
+
+function startMove() {
+  const { i, s } = queue[pos], e = data.exercises[i];
+  $('timerLabel').textContent = `${e.name} · Round ${s + 1} of ${e.sets}`;
+  $('timerNext').textContent = e.holdSec ? 'Hold steady and keep breathing.' : 'Follow the voice: one count each time.';
+  if (e.holdSec) { say(`Hold for ${e.holdSec} seconds. Go!`); run('hold', e.holdSec, completeRound); }
+  else { say(`${timesOf(e)} times. Go!`); run('reps', timesOf(e) * pace(), completeRound); }
+}
+
+function completeRound() {
+  pos += 1; save();
+  if (pos >= queue.length) { say('Workout complete. Great job!'); return renderFinish(); }
+  const n = queue[pos], e = data.exercises[n.i];
+  $('timerLabel').textContent = 'Rest';
+  $('timerNext').innerHTML = `Next: <b>${esc(e.name)}</b><br>Round ${n.s + 1} of ${e.sets} · ${esc(amountText(e))}`;
+  say(`Rest. Next: ${e.name.replace(/\(.*\)/, '')}, ${amountText(e)}.`);
+  // After resting: the same move continues by itself; a new move shows its how-to first.
+  run('rest', data.restSec, () => (n.s > 0 && !data.circuit ? startMove() : renderPlayer()));
+}
+
+$('actionBtn').onclick = startMove;
+$('skipMoveBtn').onclick = () => {
+  const i = queue[pos].i;
+  if (data.circuit) pos += 1;
+  else while (pos < queue.length && queue[pos].i === i) pos += 1; // skip every round of this move
+  save();
+  pos >= queue.length ? renderFinish() : renderPlayer();
+};
+$('startBtn').onclick = () => { if (pos >= queue.length) pos = 0; say("Let's go!"); renderPlayer(); };
+$('backBtn').onclick = () => { clearInterval(tick); speechSynthesis?.cancel(); renderOverview(); };
+
+// ---------- Screen 4: finish
+function renderFinish() {
+  clearInterval(tick);
+  $('finishSummary').textContent = `${data.exercises.length} moves done. Nice work!`;
+  if (data.status === 'done') showResult('Logged ✅');
+  show('finish');
+}
+function showResult(text) {
+  $('result').textContent = text; $('result').classList.remove('hidden');
+  document.querySelectorAll('#feel button').forEach((b) => b.disabled = true);
+}
+document.querySelectorAll('#feel button').forEach((b) => b.onclick = async () => {
+  try {
+    const res = await fetch(`/api/w/${encodeURIComponent(id)}/done`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ feedback: b.dataset.fb }) });
+    const body = await res.json();
+    showResult(body.message || (res.ok ? 'Logged ✅' : 'Could not log this workout.'));
+  } catch { alert('Could not reach the coach. Try again, or reply DONE in iMessage.'); }
+});
+
+fetch(`/api/w/${encodeURIComponent(id)}`)
+  .then((r) => r.ok ? r.json() : Promise.reject())
+  .then((d) => {
+    data = d; queue = buildQueue();
+    pos = Math.min(Number(localStorage.getItem(storeKey) || 0), queue.length);
+    // Coming back mid-workout (e.g. after a demo video): go straight back to the move you were on.
+    if (data.status === 'done') renderFinish();
+    else if (pos > 0 && pos < queue.length) renderPlayer();
+    else renderOverview();
+  })
+  .catch(() => show('empty'));
+</script>
+</body>
+</html>

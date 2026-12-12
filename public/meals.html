@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4e2e1d">
+<title>Your meals · Iron Women</title>
+<meta name="description" content="Your Iron Women meals, recipes and grocery list.">
+<style>
+  :root {
+    --ink:#2a1d16; --muted:#75645a; --bg:#f6f0e9; --card:#fffdfa; --line:#eadfd3;
+    --brand:#6b4129; --brand-2:#b07a52; --brand-soft:#f1e4d6; --good:#1f7a4d; --good-soft:#e3f3ea;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
+  .wrap { max-width: 560px; margin: 0 auto; }
+  .hidden { display: none !important; }
+
+  .hero { background: linear-gradient(135deg, #4e2e1d 0%, #8a5a3b 100%); color: #fff; padding: 28px 22px 64px; border-radius: 0 0 28px 28px; }
+  .brand { font-size: .75rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; opacity: .85; }
+  .hero h1 { font-size: 1.9rem; line-height: 1.15; margin: 8px 0 12px; letter-spacing: -.02em; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { background: rgba(255,255,255,.18); border-radius: 999px; padding: 4px 11px; font-size: .82rem; font-weight: 600; }
+
+  /* Tabs sit on the edge of the header, like a segmented control */
+  .tabs { display: flex; gap: 4px; background: var(--card); border-radius: 16px; padding: 4px; margin: -26px 18px 0; position: relative; box-shadow: 0 6px 20px rgba(78,46,29,.12); }
+  .tabs button, .seg button { flex: 1; border: 0; background: none; padding: 12px 8px; border-radius: 12px; font: inherit; font-weight: 700; color: var(--muted); cursor: pointer; }
+  .tabs button.on { background: var(--brand); color: #fff; }
+  .seg { display: flex; gap: 4px; background: var(--brand-soft); border-radius: 14px; padding: 4px; margin-bottom: 14px; }
+  .seg button { padding: 9px 6px; font-size: .92rem; }
+  .seg button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+  .body { padding: 20px 18px 60px; }
+  .card { background: var(--card); border-radius: 20px; padding: 16px 18px; margin-bottom: 12px; }
+  .section-title { font-size: .78rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 18px 2px 10px; }
+
+  /* Totals vs target */
+  .totals .row { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 6px; }
+  .totals .row span:last-child { color: var(--muted); font-weight: 600; }
+  .bar { height: 10px; border-radius: 999px; background: var(--brand-soft); overflow: hidden; margin-bottom: 14px; }
+  .bar > div { height: 100%; background: var(--brand); border-radius: 999px; }
+  .totals .msg { color: var(--muted); font-size: .92rem; }
+  .totals .msg b { color: var(--ink); }
+  .tip { color: var(--muted); font-size: .92rem; }
+
+  /* Meal cards */
+  details.meal { background: var(--card); border-radius: 20px; margin-bottom: 10px; overflow: hidden; }
+  details.meal summary { list-style: none; cursor: pointer; display: flex; gap: 14px; align-items: center; padding: 16px 18px; }
+  details.meal summary::-webkit-details-marker { display: none; }
+  .icon { flex: none; width: 46px; height: 46px; border-radius: 14px; background: var(--brand-soft); display: grid; place-items: center; font-size: 1.4rem; }
+  .meal .what { flex: 1; min-width: 0; }
+  .meal .kind { font-size: .75rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--brand); }
+  .meal .name { font-weight: 700; font-size: 1.05rem; }
+  .meal .facts { color: var(--muted); font-size: .88rem; }
+  .meal .chev { color: var(--muted); font-size: 1.3rem; transition: transform .15s; }
+  details.meal[open] .chev { transform: rotate(90deg); }
+  .recipe { padding: 0 18px 16px 78px; }
+  .recipe h4 { margin: 4px 0 6px; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .recipe ul, .recipe ol { margin: 0 0 12px; padding-left: 1.15rem; }
+  .recipe li { margin-bottom: 5px; }
+  .recipe .plus { color: var(--muted); font-size: .9rem; margin: -6px 0 12px; }
+
+  /* Grocery */
+  .schedule { font-size: .9rem; color: var(--muted); }
+  .schedule div + div { margin-top: 6px; }
+  .schedule b { color: var(--ink); }
+  .progress { display: flex; justify-content: space-between; align-items: center; margin: 4px 2px 0; color: var(--muted); font-size: .9rem; }
+  .link-btn { border: 0; background: none; color: var(--brand); font: inherit; font-weight: 700; cursor: pointer; padding: 4px 0; }
+  .items { background: var(--card); border-radius: 20px; overflow: hidden; }
+  .item { display: flex; align-items: center; gap: 14px; width: 100%; border: 0; background: none; padding: 14px 18px; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .item + .item { border-top: 1px solid var(--line); }
+  .box { flex: none; width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--line); display: grid; place-items: center; color: #fff; font-weight: 800; font-size: .85rem; }
+  .item .label { flex: 1; }
+  .item .amt { color: var(--muted); font-size: .92rem; text-align: right; }
+  .item.done .box { background: var(--good); border-color: var(--good); }
+  .item.done .label, .item.done .amt { text-decoration: line-through; color: #b3a69c; }
+  .pantry { color: var(--muted); font-size: .92rem; }
+  .empty { padding: 120px 24px; text-align: center; color: var(--muted); }
+  .foot { color: var(--muted); font-size: .78rem; text-align: center; margin-top: 26px; }
+  button:focus-visible, summary:focus-visible { outline: 3px solid var(--brand-2); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="wrap hidden" id="app">
+  <header class="hero">
+    <div class="brand">Iron Women</div>
+    <h1>Your meals</h1>
+    <div class="chips" id="chips"></div>
+  </header>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tabMeals" class="on">🍽️ Meals</button>
+    <button role="tab" id="tabGrocery">🛒 Grocery list</button>
+  </div>
+
+  <!-- Meals -->
+  <div class="body" id="mealsView">
+    <div class="seg" id="daySeg"></div>
+    <div class="card totals" id="totals"></div>
+    <div id="mealCards"></div>
+    <p class="tip" id="tip"></p>
+    <p class="foot">Calories are estimates. A nutrition guide, not medical advice.</p>
+  </div>
+
+  <!-- Grocery -->
+  <div class="body hidden" id="groceryView">
+    <div class="seg" id="daysSeg">
+      <button data-days="1">Today</button><button data-days="3">3 days</button><button data-days="7">Week</button>
+    </div>
+    <div class="card schedule" id="schedule"></div>
+    <div class="progress"><span id="progress"></span><button class="link-btn" id="clearBtn">Uncheck all</button></div>
+    <div id="sections"></div>
+    <div class="card pantry" id="pantry"></div>
+    <p class="tip" id="gTip"></p>
+  </div>
+</div>
+<div class="empty hidden" id="empty">This meal link is not valid or has expired.<br>Text MEALS to the coach for a new one.</div>
+
+<script>
+const id = location.pathname.split('/').pop();
+const params = new URLSearchParams(location.search);
+const $ = (x) => document.getElementById(x);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const fmt = (n) => Number(n).toLocaleString('en-US');
+let view, day = 0, days = Number(params.get('days')) || null;
+const checkKey = 'iw-groc-' + id;
+const checked = new Set(JSON.parse(localStorage.getItem(checkKey) || '[]'));
+
+function showTab(name) {
+  $('tabMeals').classList.toggle('on', name === 'meals');
+  $('tabGrocery').classList.toggle('on', name === 'grocery');
+  $('mealsView').classList.toggle('hidden', name !== 'meals');
+  $('groceryView').classList.toggle('hidden', name !== 'grocery');
+}
+$('tabMeals').onclick = () => showTab('meals');
+$('tabGrocery').onclick = () => showTab('grocery');
+
+// ---------- Meals
+function renderMeals() {
+  $('daySeg').innerHTML = '';
+  view.dayMeals.forEach((d, i) => {
+    const b = el('button', i === day ? 'on' : '', d.label);
+    b.onclick = () => { day = i; renderMeals(); };
+    $('daySeg').appendChild(b);
+  });
+  const d = view.dayMeals[day];
+
+  const t = $('totals');
+  t.innerHTML = '';
+  if (view.hide) t.classList.add('hidden');
+  else if (view.targets) {
+    for (const [name, have, goal, unit] of [['Calories', d.kcal, view.targets.kcal, ''], ['Protein', d.protein, view.targets.protein, ' g']].filter((r) => r[2])) {
+      const row = el('div', 'row');
+      row.append(el('span', '', name), el('span', '', `${fmt(have)}${unit} of ${fmt(goal)}${unit}`));
+      const bar = el('div', 'bar'); const fill = el('div'); fill.style.width = Math.min(100, (have / goal) * 100) + '%'; bar.appendChild(fill);
+      t.append(row, bar);
+    }
+    const gap = view.targets.kcal - d.kcal;
+    const msg = el('div', 'msg');
+    msg.innerHTML = gap > 250 ? `<b>${fmt(gap)} calories left.</b> Add a snack or bigger portions so you don't run low on energy.`
+      : gap < -150 ? '<b>A bit over your target.</b> Use smaller portions of rice, pasta or bread.' : '<b>Right on target ✅</b>';
+    t.appendChild(msg);
+  } else {
+    const row = el('div', 'row');
+    row.append(el('span', '', 'This day'), el('span', '', `about ${fmt(d.kcal)} calories · ${d.protein} g protein`));
+    t.append(row, el('div', 'msg', 'Text CALORIES to the coach to get a personal daily target.'));
+  }
+
+  $('mealCards').innerHTML = '';
+  d.items.forEach((r, i) => {
+    const det = el('details', 'meal');
+    if (i === 0) det.open = true;
+    const sum = el('summary');
+    const what = el('div', 'what');
+    what.append(el('div', 'kind', r.meal), el('div', 'name', r.name),
+      el('div', 'facts', [r.kcal != null && `~${r.kcal} cal`, r.protein != null && `${r.protein} g protein`, `${r.min} min`].filter(Boolean).join(' · ')));
+    sum.append(el('div', 'icon', r.icon), what, el('div', 'chev', '›'));
+    const rec = el('div', 'recipe');
+    rec.appendChild(el('h4', '', 'Ingredients'));
+    const ul = el('ul'); r.ingredients.forEach((x) => ul.appendChild(el('li', '', x))); rec.appendChild(ul);
+    if (r.staples.length) rec.appendChild(el('div', 'plus', 'Plus: ' + r.staples.join(', ')));
+    rec.appendChild(el('h4', '', 'Steps'));
+    const ol = el('ol'); r.steps.forEach((x) => ol.appendChild(el('li', '', x))); rec.appendChild(ol);
+    det.append(sum, rec);
+    $('mealCards').appendChild(det);
+  });
+  $('tip').textContent = view.tip;
+}
+
+// ---------- Grocery
+function renderGrocery() {
+  const g = view.grocery;
+  document.querySelectorAll('#daysSeg button').forEach((b) => b.classList.toggle('on', Number(b.dataset.days) === view.days));
+  $('schedule').innerHTML = '';
+  if (g.days === 1) $('schedule').appendChild(el('div', '', "Everything for today's 4 meals."));
+  g.schedule.forEach((s) => { if (g.days > 1) { const r = el('div'); r.append(el('b', '', s.label + ': '), document.createTextNode(s.meals.join(' · '))); $('schedule').appendChild(r); } });
+  $('sections').innerHTML = '';
+  g.sections.forEach((sec) => {
+    $('sections').appendChild(el('div', 'section-title', sec.name));
+    const box = el('div', 'items');
+    sec.items.forEach((it) => {
+      const b = el('button', 'item' + (checked.has(it.key) ? ' done' : ''));
+      b.setAttribute('aria-pressed', checked.has(it.key));
+      b.append(el('span', 'box', '✓'), el('span', 'label', it.label), el('span', 'amt', it.amount));
+      b.onclick = () => {
+        checked.has(it.key) ? checked.delete(it.key) : checked.add(it.key);
+        localStorage.setItem(checkKey, JSON.stringify([...checked]));
+        renderGrocery();
+      };
+      box.appendChild(b);
+    });
+    $('sections').appendChild(box);
+  });
+  const all = g.sections.flatMap((s) => s.items);
+  const done = all.filter((i) => checked.has(i.key)).length;
+  $('progress').textContent = done === all.length && all.length ? 'All done! 🎉' : `${done} of ${all.length} checked`;
+  $('pantry').textContent = g.staples.length ? 'Also check you have: ' + g.staples.join(', ') + '.' : '';
+  $('pantry').classList.toggle('hidden', !g.staples.length);
+  $('gTip').textContent = 'Tip: ' + g.tip;
+}
+$('clearBtn').onclick = () => { checked.clear(); localStorage.removeItem(checkKey); renderGrocery(); };
+document.querySelectorAll('#daysSeg button').forEach((b) => b.onclick = () => { days = Number(b.dataset.days); load(); });
+
+function renderAll() {
+  $('chips').innerHTML = '';
+  [view.goal && '🎯 ' + view.goal, view.targets && `${fmt(view.targets.kcal)} cal${view.targets.protein ? ` · ${view.targets.protein} g protein` : ''} a day`].filter(Boolean)
+    .forEach((c) => $('chips').appendChild(el('span', 'chip', c)));
+  renderMeals();
+  renderGrocery();
+  $('app').classList.remove('hidden');
+}
+
+let first = true;
+function load() {
+  fetch(`/api/m/${encodeURIComponent(id)}${days ? '?days=' + days : ''}`)
+    .then((r) => r.ok ? r.json() : Promise.reject())
+    .then((v) => {
+      view = v;
+      renderAll();
+      if (first) { showTab(params.get('tab') === 'grocery' ? 'grocery' : 'meals'); first = false; }
+    })
+    .catch(() => $('empty').classList.remove('hidden'));
+}
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+# Never upload secrets, local data or tooling
+.env
+.env.*
+!.env.example
+data/
+node_modules/
+.claude/
+.mcp.json

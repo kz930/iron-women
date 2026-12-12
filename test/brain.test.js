@@ -1,0 +1,205 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { handle, parseRequest, buildWorkout } from '../src/brain.js';
+
+const tz = 'America/Los_Angeles';
+const day1 = new Date('2026-12-12T18:00:00Z');
+const day2 = new Date('2026-12-13T18:00:00Z');
+
+function chat() {
+  let state = null;
+  return (text, now = day1) => {
+    const r = handle(state, text, { now, tz });
+    state = r.state;
+    return r;
+  };
+}
+
+test('realistic conversation: start, workout, done with feedback, next day harder', () => {
+  const say = chat();
+  assert.equal(say('START').intent, 'welcome');
+
+  const plan = say('30 min at home, no equipment, legs');
+  assert.equal(plan.intent, 'plan');
+  assert.match(plan.replies[0], /30-min Legs & glutes workout \(no equipment, level 2\)/);
+  assert.equal(plan.state.active.exercises.length, 5);
+  assert.match(plan.replies[0], /Reply DONE/);
+
+  const done = say('done! that was too easy');
+  assert.equal(done.intent, 'log');
+  assert.match(done.replies[0], /Streak: 1 day/);
+  assert.match(done.replies[0], /harder/);
+  assert.equal(done.state.level, 3);
+
+  const plan2 = say('20 min dumbbells', day2);
+  assert.equal(plan2.intent, 'plan');
+  assert.match(plan2.replies[0], /level 3/);
+  assert.match(plan2.replies[0], /Dumbbell|Goblet/);
+
+  const done2 = say('finished', day2);
+  assert.match(done2.replies[0], /Streak: 2 days/);
+  assert.match(done2.replies[0], /Workouts: 2/);
+});
+
+test('follow-up: missing minutes is asked, then the plan uses the earlier equipment', () => {
+  const say = chat();
+  const ask = say('I want an upper body workout at the gym');
+  assert.equal(ask.intent, 'ask_minutes');
+  const plan = say('45');
+  assert.equal(plan.intent, 'plan');
+  assert.match(plan.replies[0], /45-min Upper-body workout \(gym/);
+});
+
+test('failure: DONE before any workout does not log anything', () => {
+  const say = chat();
+  const r = say('done');
+  assert.equal(r.intent, 'log_without_workout');
+  assert.equal(r.state.total, 0);
+  assert.equal(r.state.streak, 0);
+});
+
+test('failure: second DONE the same day is not double counted', () => {
+  const say = chat();
+  say('15 min bodyweight');
+  say('done');
+  const again = say('done');
+  assert.equal(again.intent, 'log_duplicate');
+  assert.equal(again.state.total, 1);
+});
+
+test('failure: under 10 minutes asks for more time instead of a useless plan', () => {
+  const say = chat();
+  assert.equal(say('5 min home').intent, 'too_short');
+  const plan = say('10');
+  assert.equal(plan.intent, 'plan');
+  assert.match(plan.replies[0], /no equipment/);
+});
+
+test('missed day resets the streak; level never leaves 1-5', () => {
+  const say = chat();
+  say('20 min home');
+  say('done too hard');
+  say('20 min home');
+  const r = say('done too hard', new Date('2026-12-15T18:00:00Z'));
+  assert.match(r.replies[0], /Streak: 1 day/);
+  assert.equal(r.state.level, 1);
+  say('20 min home', new Date('2026-12-16T18:00:00Z'));
+  const r2 = say('done too hard', new Date('2026-12-16T18:00:00Z'));
+  assert.equal(r2.state.level, 1);
+});
+
+test('STOP opts out and stays quiet until START', () => {
+  const say = chat();
+  assert.equal(say('STOP').intent, 'optout');
+  const quiet = say('30 min home');
+  assert.equal(quiet.intent, 'ignored_optout');
+  assert.equal(quiet.replies.length, 0);
+  assert.equal(say('START').intent, 'welcome');
+});
+
+test('onboarding: goal, experience and days shape the workout and the weekly count', () => {
+  const say = chat();
+  const w = say('Hi');
+  assert.equal(w.intent, 'welcome');
+  assert.match(w.replies[0], /main goal/);
+
+  assert.equal(say('2').intent, 'onboard_experience');
+  assert.equal(say('I train sometimes').intent, 'onboard_days');
+  assert.equal(say('3').intent, 'onboard_body');
+  assert.equal(say('skip').intent, 'onboard_diet');
+  assert.equal(say('1').intent, 'onboard_reminders');
+  const doneOnboarding = say('2');
+  assert.equal(doneOnboarding.intent, 'onboard_done');
+  assert.match(doneOnboarding.replies[0], /Build muscle · trains sometimes · 3 days a week/);
+  assert.deepEqual(doneOnboarding.state.profile, { goal: 'muscle', skipped: false, experience: 'some', days: 3 });
+  assert.equal(doneOnboarding.state.profile.body, undefined); // skipped: nothing stored
+
+  const plan = say('I have 30 minutes at home and want to work my legs');
+  assert.equal(plan.intent, 'plan');
+  assert.match(plan.replies[0], /🎯 Goal: Build muscle/);
+  assert.match(plan.replies[0], /Rest 60-90 sec/);
+  assert.match(plan.replies[0], /: 4 rounds × /); // muscle goal adds a round
+
+  const logged = say('done');
+  assert.match(logged.replies[0], /This week: 1\/3/);
+});
+
+test('onboarding: beginner who wants to lose fat starts at level 1 with a cardio finisher', () => {
+  const say = chat();
+  say('START');
+  say('lose weight');
+  say('1');
+  say('four');
+  const plan = say('20 min at home');
+  assert.match(plan.replies[0], /level 1/);
+  assert.match(plan.replies[0], /circuit/);
+  assert.match(plan.replies[0], /Jumping jacks|Mountain climbers|High knees|Fast step-ups/);
+});
+
+test('onboarding failure: a wrong answer repeats the question without moving on', () => {
+  const say = chat();
+  say('hi');
+  const r = say('7');
+  assert.equal(r.intent, 'onboard_retry');
+  assert.match(r.replies[0], /Please reply 1, 2, 3 or 4/);
+  assert.equal(r.state.onboarding, 'goal');
+});
+
+test('onboarding can be skipped, and a workout request jumps straight to a workout', () => {
+  const say = chat();
+  say('hi');
+  assert.equal(say('skip').intent, 'onboard_skipped');
+  assert.equal(say('hi').intent, 'welcome_back'); // does not ask the questions again
+
+  const say2 = chat();
+  say2('hi');
+  const plan = say2('45 min gym upper body');
+  assert.equal(plan.intent, 'plan');
+  assert.equal(plan.state.onboarding, null);
+
+  const say3 = chat();
+  say3('hi');
+  say3('skip');
+  assert.equal(say3('goals').intent, 'onboard_goal'); // can set goals later
+});
+
+test('real user message with the number written as a word gets a workout right away', () => {
+  const say = chat();
+  say('Hi');
+  const plan = say('I have thirty minutes at home and want to work my legs');
+  assert.equal(plan.intent, 'plan');
+  assert.match(plan.replies[0], /30-min Legs & glutes workout \(no equipment/);
+});
+
+test('parser understands written-out numbers', () => {
+  assert.equal(parseRequest('forty-five minutes at the gym').minutes, 45);
+  assert.equal(parseRequest('twenty five min with bands').minutes, 25);
+  assert.equal(parseRequest('fifteen minutes').minutes, 15);
+  assert.equal(parseRequest('an hour and a half').minutes, 90);
+  assert.equal(parseRequest('one hour, dumbbells').minutes, 60);
+  assert.equal(parseRequest('someone said I should do legs').minutes, null);
+});
+
+test('parser understands common phrasings', () => {
+  assert.deepEqual(parseRequest('half an hour, dumbbells, booty'), { minutes: 30, equipment: 'dumbbells', focus: 'lower' });
+  assert.deepEqual(parseRequest('1 hour gym full body'), { minutes: 60, equipment: 'gym', focus: 'full' });
+  assert.equal(parseRequest('20 mins with resistance bands').equipment, 'bands');
+});
+
+test('body parts map to the right day: back is pulling, chest/arms is pushing, whole body mixes', () => {
+  assert.equal(parseRequest('train my back').focus, 'back');
+  assert.equal(parseRequest('my lower back feels weak').focus, 'back');
+  assert.equal(parseRequest('30 min legs').focus, 'lower');
+  assert.equal(parseRequest('chest and shoulders').focus, 'arms');
+  assert.equal(parseRequest('toned arms please').focus, 'arms');
+  assert.equal(parseRequest('upper body').focus, 'upper');
+  assert.equal(parseRequest('whole body workout').focus, 'full');
+  assert.equal(parseRequest('full-body').focus, 'full');
+  const backMoves = ['Superman pulls', 'Reverse snow angels', 'Prone Y-T raises', 'Bird dogs (each side)'];
+  for (let seed = 0; seed < 6; seed++) {
+    const w = buildWorkout({ minutes: 30, equipment: 'bodyweight', focus: 'back', level: 2, seed });
+    const back = w.exercises.filter((e) => backMoves.includes(e.name)).length;
+    assert.ok(back >= 4, `seed ${seed}: only ${back} back moves`);
+    assert.ok(!w.exercises.some((e) => /push-ups|dips/i.test(e.name)), 'no pushing moves on back day');
+  }
+});

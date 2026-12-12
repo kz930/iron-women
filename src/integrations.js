@@ -1,0 +1,95 @@
+import crypto from 'node:crypto';
+
+// Merry Shipmas user id, exactly as the official starter (nerdconf/shipmas-starter) computes it:
+// HMAC-SHA256(key = MS_INGEST_KEY, `${MS_PROJECT_ID}:linq:${sender}`) -> u_<first 24 hex>.
+export function msPersonId({ key, projectId, sender }) {
+  const digest = crypto.createHmac('sha256', key.trim()).update(`${projectId.trim()}:linq:${String(sender).trim()}`).digest('hex');
+  return `u_${digest.slice(0, 24)}`;
+}
+
+// Merry Shipmas user counter. Sends only the hashed id, never phone numbers or message text.
+export async function trackUser({ fetchImpl, url, key, projectId, sender }) {
+  if (!key || !projectId) return { skipped: true };
+  try {
+    const res = await fetchImpl(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-MS-Ingest-Key': key },
+      body: JSON.stringify({ project_id: projectId, channel: 'linq', hashed_person_id: msPersonId({ key, projectId, sender }) }),
+      redirect: 'error',
+      signal: AbortSignal.timeout(3000),
+    });
+    return { ok: res.ok, status: res.status };
+  } catch {
+    return { ok: false };
+  }
+}
+
+const SYSTEM =
+  'You are Iron Women, a warm, direct strength coach for women, texting over iMessage. ' +
+  'Answer in under 300 characters, plain text, no markdown. Support strength and health; never weight-shame or push extreme dieting. ' +
+  'For pain, injury, pregnancy or medical questions, suggest seeing a professional. ' +
+  'End by inviting them to text their time and equipment for a workout.';
+
+// Optional free-form answers via any OpenAI-compatible API (Nebius Token Factory or OpenAI). Off unless configured.
+const RECIPE_SYSTEM =
+  'You are the Iron Women cooking helper, texting over iMessage. The user lists food they have. ' +
+  'Write ONE simple, healthy recipe that uses mostly what they listed plus basic staples (oil, salt, pepper, spices, soy sauce). ' +
+  'Plain text, no markdown, no asterisks, under 700 characters. Format: first line "🍳 <recipe name>", then "⏱ <minutes> min · about <grams> g protein", ' +
+  'then "Ingredients:" with "• " lines, then "Steps:" with 3 to 5 numbered lines. ' +
+  'If they listed nothing edible, ask what food they have. Never mention calories, dieting or weight. ' +
+  'Always cook meat, fish and eggs through.';
+
+export function askCoach({ fetchImpl, baseUrl, apiKey, model, text }) {
+  return chat({ fetchImpl, baseUrl, apiKey, model, system: SYSTEM, text, maxTokens: 200 });
+}
+
+// Custom recipe from whatever the user has, when the built-in recipes don't fit well.
+export function askRecipe({ fetchImpl, baseUrl, apiKey, model, text, avoid }) {
+  const note = avoid ? `\n(Diet: ${avoid}. Do not use those foods.)` : '';
+  return chat({ fetchImpl, baseUrl, apiKey, model, system: RECIPE_SYSTEM, text: text + note, maxTokens: 400 });
+}
+
+const ESTIMATE_SYSTEM =
+  'You estimate calories and protein for food someone ate, using typical US restaurant or home portions. ' +
+  'Reply with ONLY JSON, no other text: {"items":[{"name":"short dish name","kcal":123,"protein":12}]}. ' +
+  'One entry per dish or drink. If the message is not about food they ate, reply {"items":[]}.';
+
+// Calories for a dish the built-in list doesn't know. Returns [{ name, kcal, protein, qty }] or null.
+export async function askEstimate({ fetchImpl, baseUrl, apiKey, model, text }) {
+  const out = await chat({ fetchImpl, baseUrl, apiKey, model, system: ESTIMATE_SYSTEM, text, maxTokens: 300, raw: true });
+  if (!out) return null;
+  try {
+    const json = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1));
+    const items = (json.items ?? [])
+      .filter((i) => i && typeof i.name === 'string' && Number(i.kcal) > 0 && Number(i.kcal) <= 3000)
+      .slice(0, 6)
+      .map((i) => ({ name: i.name.slice(0, 40).toLowerCase(), kcal: Math.round(Number(i.kcal) / 10) * 10, protein: Math.max(0, Math.round(Number(i.protein) || 0)), qty: 1 }));
+    return items.length ? items : null;
+  } catch {
+    return null;
+  }
+}
+
+async function chat({ fetchImpl, baseUrl, apiKey, model, system, text, maxTokens, raw = false }) {
+  if (!apiKey || !baseUrl || !model) return null;
+  try {
+    const res = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        max_tokens: maxTokens,
+        temperature: 0.5,
+        messages: [{ role: 'system', content: system }, { role: 'user', content: text }],
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const content = json.choices?.[0]?.message?.content ?? '';
+    const out = (raw ? content : content.replace(/\*\*?|#+ /g, '')).trim();
+    return out ? out.slice(0, 1200) : null;
+  } catch {
+    return null;
+  }
+}
