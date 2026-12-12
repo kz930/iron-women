@@ -57,7 +57,7 @@ export function suggestionsFor(intent, state) {
     ];
   }
   if (intent === 'onboard_experience' || (intent === 'onboard_retry' && state?.onboarding === 'experience')) {
-    return [{ label: '1 · Just starting', text: '1' }, { label: '2 · Sometimes', text: '2' }, { label: '3 · Regularly', text: '3' }];
+    return [{ label: '1 · Just starting', text: '1' }, { label: '2 · Sometimes', text: '2' }, { label: '3 · Regularly', text: '3' }, { label: '💪 Show me a sample workout', text: 'sample workout' }];
   }
   if (intent === 'onboard_days' || (intent === 'onboard_retry' && state?.onboarding === 'days')) {
     return ['2', '3', '4', '5'].map((n) => ({ label: `${n} days a week`, text: n }));

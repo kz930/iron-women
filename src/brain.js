@@ -1040,7 +1040,20 @@ export function handle(prev, text, { now = new Date(), tz = 'America/Los_Angeles
       state.profile ??= { skipped: true };
       return out('onboard_skipped', 'No problem. Text GOALS anytime to set them.\n' + ASK_WORKOUT);
     }
-    if (workoutRequest) {
+    // "Sample workout": see one now, then carry on with the setup question.
+    const SETUP_Q = { goal: GOAL_Q, experience: EXPERIENCE_Q, days: DAYS_Q };
+    if (/\bsample\b/.test(t) && SETUP_Q[state.onboarding] && !workoutRequest) {
+      const workout = buildWorkout({ minutes: 20, equipment: 'bodyweight', focus: 'full', level: state.level, seed: state.total, goal: state.profile?.goal ?? null });
+      if (workoutId) workout.id = workoutId;
+      workout.restSec = (GOALS[workout.goal] ?? GOALS.health).restSec;
+      state.active = workout;
+      return out('plan', formatWorkout(workout, true, workoutId && workoutUrl ? workoutUrl(workoutId) : null) +
+        '\n\nThat\'s a taste 💪 Reply DONE when you finish. To make the next ones fit you:\n' + SETUP_Q[state.onboarding]);
+    }
+    if (workoutRequest && /\b(done|finished)\b/.test(t) && state.active && SETUP_Q[state.onboarding]) {
+      state.resumeSetup = state.onboarding; // log the sample, then go back to the setup question
+      state.onboarding = null;
+    } else if (workoutRequest) {
       state.onboarding = null;
       state.profile ??= { skipped: true };
     } else if (state.onboarding === 'goal') {
@@ -1049,7 +1062,7 @@ export function handle(prev, text, { now = new Date(), tz = 'America/Los_Angeles
       if (state.profile?.goal !== goal && state.profile) { delete state.profile.pace; delete state.profile.goalKg; }
       state.profile = { ...state.profile, goal, skipped: false };
       state.onboarding = 'experience';
-      return out('onboard_experience', `Got it: ${GOALS[goal].label.toLowerCase()} 🎯\n` + EXPERIENCE_Q);
+      return out('onboard_experience', `Got it: ${GOALS[goal].label.toLowerCase()} 🎯\n` + EXPERIENCE_Q + '\n(Want to see a workout first? Reply SAMPLE.)');
     } else if (state.onboarding === 'experience') {
       const experience = parseExperience(t);
       if (!experience) return out('onboard_retry', 'Please reply 1, 2 or 3.\n' + EXPERIENCE_Q);
@@ -1092,7 +1105,11 @@ export function handle(prev, text, { now = new Date(), tz = 'America/Los_Angeles
       state.level < before ? "I'll ease off a bit next time." :
       fb !== 0 ? `You're already at level ${state.level}, so I'll keep it there.` :
       'Same level next time. Tell me "too easy" or "too hard" anytime.';
-    return out('log', `✅ Logged! Streak: ${plural(state.streak, 'day')} 🔥 · Workouts: ${state.total}${weekLine(state, today)}\n${next}`);
+    const resume = state.resumeSetup;
+    if (resume) { state.onboarding = resume; delete state.resumeSetup; }
+    const SETUP_AGAIN = { goal: GOAL_Q, experience: EXPERIENCE_Q, days: DAYS_Q };
+    return out('log', `✅ Logged! Streak: ${plural(state.streak, 'day')} 🔥 · Workouts: ${state.total}${weekLine(state, today)}\n${next}` +
+      (resume ? `\n\nNow a couple of quick questions so the next ones fit you:\n${SETUP_AGAIN[resume]}` : ''));
   }
 
   if (/\b(skip|skipped|not today|can'?t today)\b/.test(t)) {

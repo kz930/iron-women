@@ -76,7 +76,7 @@ test('web test reply buttons match what the coach just asked', async () => {
   const { app } = setup();
   const labels = async (text) => (await app.brain({ text, session: 'chips' })).body.suggestions.map((s) => s.label);
   assert.deepEqual(await labels('hi'), ['1 · Lose fat', '2 · Build muscle', '3 · Get stronger', '4 · Feel healthier']);
-  assert.deepEqual(await labels('2'), ['1 · Just starting', '2 · Sometimes', '3 · Regularly']);
+  assert.deepEqual(await labels('2'), ['1 · Just starting', '2 · Sometimes', '3 · Regularly', '💪 Show me a sample workout']);
   assert.equal((await labels('2'))[0], '2 days a week');
   assert.equal((await labels('3'))[0], 'Skip this');
   assert.equal((await labels('skip'))[0], '1 · I eat everything');

@@ -100,3 +100,18 @@ test('DASHBOARD sends a private link; NEW LINK replaces it; the page data follow
   assert.equal(app.meView(token), null);
   assert.ok(app.meView(token2));
 });
+
+test('a sample workout during setup, then setup carries on where it was', () => {
+  let state = null;
+  const say = (text) => { const r = handle(state, text, { now: NOW }); state = r.state; return r; };
+  say('hi');
+  assert.match(say('1').replies[0], /Reply SAMPLE/);
+  const sample = say('sample workout');
+  assert.equal(sample.intent, 'plan');
+  assert.match(sample.replies[0], /20-min Full-body workout[\s\S]*How much training experience/);
+  assert.equal(state.onboarding, 'experience');
+  const done = say('done');
+  assert.equal(done.intent, 'log');
+  assert.match(done.replies[0], /How much training experience/);
+  assert.equal(say('2').intent, 'onboard_days');
+});
