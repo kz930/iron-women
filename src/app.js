@@ -39,7 +39,7 @@ export function configFromEnv(env = process.env) {
 }
 
 const WORKOUT_ID = /^[A-Za-z0-9_-]{12}$/;
-const PRIVATE_INTENTS = /^(body_|numbers_|onboard_pace|custom_kcal|dashboard)/; // dashboard: the reply holds a private link
+export const PRIVATE_INTENTS = /^(body_|numbers_|onboard_pace|custom_kcal|dashboard|cycle_|plan_cycle)/; // dashboard: the reply holds a private link
 
 // Quick-reply buttons for the web test, matched to what the coach just asked.
 // label = what the button shows, text = what it sends.
@@ -98,7 +98,7 @@ export function suggestionsFor(intent, state) {
   if (intent === 'ask_minutes' || intent === 'too_short') {
     return ['15', '30', '45'].map((n) => ({ label: `${n} minutes`, text: n }));
   }
-  if (intent === 'plan') {
+  if (intent === 'plan' || intent === 'plan_cycle') {
     return [
       { label: 'I finished it 💪', text: 'done' },
       { label: 'Finished, too easy', text: 'done, too easy' },
@@ -228,7 +228,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       delete result.state.oldDashToken;
     }
     store.setChat(chatKey, result.state);
-    if (result.intent === 'plan') {
+    if (result.intent === 'plan' || result.intent === 'plan_cycle') {
       store.saveWorkout(workoutId, { chatKey, workout: result.state.active, createdAt: now().toISOString(), status: 'open' });
     }
     let replies = result.replies;
@@ -343,10 +343,10 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     if (st && st.person !== person) { st.person = person; store.setChat(`linq:${m.chatId}`, st); } // same anonymous id for check-ins
     // Height, weight, age and calorie targets never appear in the public live feed.
     const isPrivate = PRIVATE_INTENTS.test(intent);
-    store.addTurn({ at: now().toISOString(), person, role: 'user', text: isPrivate ? '[private: body info]' : redact(m.text) });
+    store.addTurn({ at: now().toISOString(), person, role: 'user', text: isPrivate ? `[private: ${/^(cycle_|plan_cycle)/.test(intent) ? 'cycle' : /^dashboard/.test(intent) ? 'link' : 'body info'}]` : redact(m.text) });
     let delivery = 'dry_run';
     for (const [i, text] of replies.entries()) {
-      store.addTurn({ at: now().toISOString(), person, role: 'coach', text: isPrivate ? '[private: calorie target]' : redact(text) });
+      store.addTurn({ at: now().toISOString(), person, role: 'coach', text: isPrivate ? `[private: ${/^(cycle_|plan_cycle)/.test(intent) ? 'cycle' : /^dashboard/.test(intent) ? 'link' : 'calorie target'}]` : redact(text) });
       if (config.repliesEnabled && config.linqToken) {
         await sendLinqMessage({
           fetchImpl, baseUrl: config.linqBaseUrl, token: config.linqToken, chatId: m.chatId, text,

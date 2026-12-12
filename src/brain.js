@@ -6,6 +6,7 @@ import {
 import { parseEatOut, describeItem } from './eatout.js';
 import { builtInIdeas, splitHaveLacking, formatIdeas, formatPick } from './fridge.js';
 import { parseMove, estimateKcal, recordWorkout, movedToday } from './moves.js';
+import { parsePeriodStart, parseCycleLength, cyclePhase, cycleReport, phaseLine, CYCLE_NOTE, CYCLE_HOW, DEFAULT_LEN } from './cycle.js';
 import { parseBody, computeTargets, formatTargets, describeMissing, parsePace, parseCustomKcal, PACES, KCAL_MIN, KCAL_MAX } from './body.js';
 import {
   localTime, fmtClock, parseClock, parseZone, ZONE_NAMES, reminderState, handleFoodLog, logTotals, todaysLog,
@@ -399,6 +400,27 @@ function weekDone(state, today) {
 
 const fmtN = (x) => Math.round(x).toLocaleString('en-US');
 
+function handleCycle(state, t, today) {
+  if (/^(cycle|my cycle|phase|my phase|cycle info|period|my period|cycle tracking|track my (cycle|period))$/.test(t)) {
+    const p = cyclePhase(state.cycle, today);
+    return { intent: 'cycle_info', text: p ? cycleReport(p) : CYCLE_HOW };
+  }
+  if (/^(cycle off|stop cycle|no cycle|turn off cycle|cycle tracking off|stop tracking my (cycle|period)|delete (my )?cycle)$/.test(t)) {
+    state.cycle = { on: false };
+    return { intent: 'cycle_off', text: 'Done. Cycle tracking is off and your dates are deleted. Text CYCLE anytime to turn it back on.' };
+  }
+  const start = parsePeriodStart(t, today);
+  const len = /\bcycle\b/.test(t) ? parseCycleLength(t) : null;
+  if (start === 'too_old') return { intent: 'cycle_retry', text: 'That\'s more than 2 months ago. Text the first day of your most recent period, like "period started Dec 3".' };
+  if (len === 'bad') return { intent: 'cycle_retry', text: 'Cycles are usually 21 to 40 days. Text a number in that range, like "my cycle is 30 days".' };
+  if (!start && !len) return null;
+  const first = !state.cycle?.start;
+  state.cycle = { ...(state.cycle ?? {}), on: true, len: len || state.cycle?.len || DEFAULT_LEN, ...(start ? { start } : {}) };
+  if (!state.cycle.start) return { intent: 'cycle_len', text: `Got it: a ${state.cycle.len}-day cycle. Now text the first day of your last period, like "period started Dec 3".` };
+  const p = cyclePhase(state.cycle, today);
+  return { intent: start ? 'cycle_set' : 'cycle_len', text: (start ? 'Got it 🌙 ' : `Got it: a ${state.cycle.len}-day cycle. `) + (p ? cycleReport(p) : '') + (first ? `\n\n${CYCLE_NOTE}` : '') };
+}
+
 function logMove(state, move, { now, tz, date }) {
   const today = dateKey(now, tz);
   const yesterday = dateKey(new Date(now.getTime() - 86400000), tz);
@@ -453,6 +475,9 @@ export function summaryMessage(state, { now = new Date(), tz = 'America/Los_Ange
       lines.push("That's quite low. Eating too little drains your energy and muscle, so don't skip meals tomorrow.");
     }
   }
+  const phaseNow = cyclePhase(state.cycle, date);
+  if (phaseNow && (phaseNow.key === 'luteal' || phaseNow.key === 'premenstrual') && !hide) lines.push(`${phaseLine(phaseNow)}. A little more hunger is normal now.`);
+  else if (phaseNow) lines.push(phaseLine(phaseNow));
   lines.push(trained ? 'Great work today. Sleep well 😴' : 'Tomorrow is a fresh start 💪 Sleep well 😴');
   if (state.reminders?.on && state.reminders.morning != null) lines.push(`I'll send your plan at ${fmtClock(state.reminders.morning)}.`);
   return lines.join('\n');
@@ -468,6 +493,8 @@ export function morningMessage(state, { now = new Date(), tz = 'America/Los_Ange
   const names = MEALS.map((m) => recipeById(plan[m])?.name).filter(Boolean);
   const lines = ['Good morning ☀️ Here\'s your day:', `🍽️ ${names.join(' · ')}`];
   if (link) lines.push(`👉 Recipes and grocery list: ${link}`);
+  const phase = cyclePhase(state.cycle, date);
+  if (phase) lines.push(`${phaseLine(phase)}. ${phase.train}`);
   const days = state.profile?.days;
   if (days) {
     const left = days - weekDone(state, date);
@@ -510,7 +537,8 @@ function onboardSummary(state) {
     p.goal && GOALS[p.goal].label, p.experience && EXPERIENCE[p.experience].label,
     p.days && `${plural(p.days, 'day')} a week`, avoid, state.food?.styles?.length && describeStyles(state.food.styles),
   ].filter(Boolean);
-  return `All set! 🎯 ${parts.join(' · ')}\nYour workouts and meal ideas will match this.\n\n` + ASK_WORKOUT + FOOD_HINT;
+  return `All set! 🎯 ${parts.join(' · ')}\nYour workouts and meal ideas will match this.\n\n` + ASK_WORKOUT + FOOD_HINT +
+    '\n🌙 Optional: text CYCLE and I\'ll fit workouts and food to your period cycle.';
 }
 
 function saveBody(state, b) {
@@ -879,6 +907,9 @@ export function handle(prev, text, { now = new Date(), tz = 'America/Los_Angeles
   if (!inSetup) {
     const daily = handleReminderCommands(state, t, { now, tz, mealId, mealUrl });
     if (daily) return out(daily.intent, daily.text);
+    // Cycle: "period started Dec 3", "my cycle is 30 days", CYCLE, CYCLE OFF.
+    const cyc = handleCycle(state, t, local.date);
+    if (cyc) return out(cyc.intent, cyc.text);
     // "ran 30 min", "did yoga for 45 minutes, 200 cal": a workout she did on her own.
     const move = parseMove(t);
     if (move && !(state.active && /\b(done|finished|completed?)\b/.test(t))) return out('move_log', logMove(state, move, { now, tz, date: local.date }));
@@ -1141,11 +1172,12 @@ export function handle(prev, text, { now = new Date(), tz = 'America/Los_Angeles
       return out('too_short', 'Even 10 minutes counts! Can you do 10? Reply with your minutes (10 to 90).');
     }
     const capped = Math.min(minutes, 90);
+    const phase = cyclePhase(state.cycle, localTime(now, state.reminders?.tz ?? tz).date);
     const workout = buildWorkout({
       minutes: capped,
       equipment: equipment ?? 'bodyweight',
       focus: focus ?? 'full',
-      level: state.level,
+      level: phase?.level ? Math.max(MIN_LEVEL, state.level + phase.level) : state.level,
       seed: state.total,
       goal: state.profile?.goal ?? null,
     });
@@ -1154,7 +1186,8 @@ export function handle(prev, text, { now = new Date(), tz = 'America/Los_Angeles
     workout.restSec = (GOALS[workout.goal] ?? GOALS.health).restSec;
     state.active = workout;
     const note = minutes > 90 ? 'I capped it at 90 minutes.\n' : '';
-    return out('plan', note + formatWorkout(workout, equipment == null, workoutId && workoutUrl ? workoutUrl(workoutId) : null));
+    const cycleTip = phase ? `\n\n${phaseLine(phase)}: ${phase.train}${phase.level ? ' I made this one a little lighter.' : ''}` : '';
+    return out(phase ? 'plan_cycle' : 'plan', note + formatWorkout(workout, equipment == null, workoutId && workoutUrl ? workoutUrl(workoutId) : null) + cycleTip);
   }
 
   return out('unknown', HELP);
