@@ -54,7 +54,7 @@
 <main>
   <section class="card">
     <label for="text">What you have (edit me)</label>
-    <textarea id="text">I have beef stew, rice, salad, eggs and spinach. No broccoli.</textarea>
+    <textarea id="text">I have beef stew, rice, salad, eggs and spinach.</textarea>
     <div class="examples" id="examples"></div>
     <div class="row">
       <div>
@@ -82,7 +82,7 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const EXAMPLES = [
-  'I have beef stew, rice, salad, eggs and spinach. No broccoli.',
+  'I have beef stew, rice, salad, eggs and spinach.',
   'chicken thighs, half a cabbage, ginger, noodles',
   'tofu, mushrooms, rice, and some kimchi. I ran out of eggs',
   'canned chickpeas, tomatoes, spinach, pita',
