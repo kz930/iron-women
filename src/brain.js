@@ -1233,7 +1233,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
   }
 
   if (/\b(stats|streak|progress)\b/.test(t)) {
-    return out('stats', `Streak: ${plural(state.streak, 'day')} 🔥 · Workouts: ${state.total}${weekLine(state, today)} · Level ${state.level}/5`);
+    return out('stats', `Streak: ${plural(state.streak, 'day')} 🔥 · Workouts: ${state.total}${weekLine(state, today)} · Level ${state.level}/5\nText DASHBOARD for your charts: today, week, month and trend.`);
   }
 
   if (/^(too easy|too hard|easier|harder)$/.test(t)) {
