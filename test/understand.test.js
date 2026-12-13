@@ -78,3 +78,20 @@ test('daily check-ins go out in Chinese for someone who writes Chinese', async (
   const en = await app.runSchedule();
   assert.doesNotMatch(en.find((x) => x.key === 'linq:c2').text, /该运动/);
 });
+
+test('a first Chinese hello is remembered, so START comes back in Chinese', async () => {
+  const config = { ...configFromEnv({ NEBIUS_API_KEY: 'k', NEBIUS_MODEL_ID: 'm' }), personHashSecret: 'x' };
+  const fetchImpl = async (url, opts) => {
+    const b = JSON.parse(opts.body);
+    const sys = b.messages[0].content;
+    const content = /Simplified Chinese/.test(sys) ? '{"messages":["中文"]}'
+      : /route text messages/.test(sys) ? '{"chat":true}' : '你好呀';
+    return { ok: true, json: async () => ({ choices: [{ message: { content } }] }) };
+  };
+  const store = new Store(null);
+  const app = createApp({ config, store, fetchImpl, now: () => new Date('2026-12-13T18:05:00Z') });
+  await app.brain({ text: '你好', session: 'zh1' });
+  assert.equal(store.getChat('web:zh1')?.lang, 'zh');
+  await app.brain({ text: 'START', session: 'zh1' });
+  assert.equal(store.getChat('web:zh1').lang, 'zh');
+});

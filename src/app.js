@@ -235,8 +235,10 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
   async function reply(chatKey, text, { keepLang = false } = {}) {
     const out = await replyEnglish(chatKey, text);
     // Reply in her language: remembered per chat, so "DONE" after Chinese messages still gets Chinese.
-    const state = store.getChat(chatKey);
+    let state = store.getChat(chatKey);
     const lang = keepLang ? (state?.lang ?? 'en') : detectLang(text, state?.lang); // page buttons say nothing about her language
+    // A first "你好" may only get a chat answer, which saves nothing: keep her language anyway, so START is in Chinese.
+    if (!state && lang === 'zh') state = newState();
     if (state && state.lang !== lang) { state.lang = lang; store.setChat(chatKey, state); }
     if (lang === 'zh' && nebius.apiKey && nebius.baseUrl && out.replies?.length) {
       const zh = await toChinese({ fetchImpl, baseUrl: config.llmBaseUrl, apiKey: config.llmApiKey, model: config.llmModel, replies: out.replies });
