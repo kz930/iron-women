@@ -83,5 +83,5 @@ export function movedToday(state, date) {
 }
 
 export function guessMeal(t) {
-  return t.match(/\b(breakfast|lunch|dinner|snack)\b/)?.[1] ?? null;
+  return t.match(/\b(breakfast|lunch|dinner|snack|dessert)\b/)?.[1] ?? (/甜点|甜品/.test(t) ? 'dessert' : /早餐|早饭/.test(t) ? 'breakfast' : /午餐|午饭/.test(t) ? 'lunch' : /晚餐|晚饭/.test(t) ? 'dinner' : /零食|宵夜|夜宵/.test(t) ? 'snack' : null);
 }

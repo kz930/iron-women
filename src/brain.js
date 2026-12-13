@@ -867,7 +867,7 @@ function handleFood(state, t, now, { mealId = null, mealUrl = null, listUrl = nu
     return { intent: 'pantry_ask', text: 'Tell me what you have and I\'ll find something to cook. For example:\n"I have chicken, rice and spinach"' };
   }
 
-  if (/\b(meals?|meal plan|what (?:should|do|can) i eat|what to eat|eat today|food|hungry|nutrition|breakfast|lunch|dinner|snacks?)\b/.test(t) && !WORKOUT_WORDS.test(t)) {
+  if (/\b(meals?|meal plan|what (?:should|do|can) i eat|what to eat|eat today|food|hungry|nutrition|breakfast|lunch|dinner|snacks?)\b/.test(t) && !WORKOUT_WORDS.test(t) && !/\b(?:not|no|isn'?t|wasn'?t)\b[^.!?]{0,20}\b(?:meals?|breakfast|lunch|dinner|snacks?)\b/.test(t)) {
     f.last = 'meals';
     // First time they ask for meals: one quick question about the food they like.
     if (askStyle && f.styles === undefined && !f.styleAsked) {

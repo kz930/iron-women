@@ -133,3 +133,17 @@ test('sleep / later / tomorrow: no push to work out now', () => {
   assert.match(say('gn').text, /nudge you at 7:00 am/);
   assert.equal(say('30 min run').intent, 'plan'); // a real request still gets a workout
 });
+
+test('"It is dessert. Not any meals." relabels the last logged food, not a meal plan', () => {
+  const say = chat();
+  say('skip');
+  say('I had a chicken burrito and a latte');
+  const r = say('It is dessert. Not any meals.');
+  assert.equal(r.intent, 'eatlog_relabel');
+  assert.match(r.text, /saved as dessert/);
+  const food = Object.values(say.state().days)[0].food;
+  assert.deepEqual(food.map((f) => f.meal), ['dessert', 'dessert']);
+  assert.match(say('这是午饭').text, /已改成午餐/);
+  assert.equal(say('what should i eat for lunch').intent, 'meals'); // real meal requests still work
+  assert.match(chat()('it was lunch').text, /Nothing logged yet today/);
+});

@@ -75,6 +75,7 @@ export function logItems(state, items, { date, source = 'estimate', meal = null 
   const entries = items.map((i) => ({ name: describeItem(i), kcal: i.kcal, protein: i.protein, source }));
   log.entries.push(...entries);
   recordFood(state, date, entries.map((e) => ({ ...e, ...(meal ? { meal } : {}) })));
+  state.lastLog = { date, n: entries.length };
   log.entries = log.entries.slice(-30);
   return logReply(state, items);
 }
@@ -128,6 +129,8 @@ export function todaySoFar(state, date) {
 }
 
 export function handleFoodLog(state, t, { date }) {
+  const relabel = relabelMeal(state, t, date);
+  if (relabel) return relabel;
   if (CAL_Q.test(t) && !/\b(burn|burned|burnt)\b/.test(t)) return { intent: 'eatlog_today', text: todaySoFar(state, date) };
   if (/^(undo|oops|wrong|delete last|remove last)\b/.test(t)) {
     const log = todaysLog(state, date);
@@ -150,4 +153,24 @@ export function handleFoodLog(state, t, { date }) {
   if (items.length) return { intent: 'eatlog', text: logItems(state, items, { date, meal }) };
   // Something we don't know: the app may ask the AI for an estimate. This is the fallback reply.
   return { intent: 'eatlog_ai', text: "I couldn't estimate that one. Try naming the dish and size, like \"a chicken burrito and a latte\" or \"2 slices of pizza\"." };
+}
+
+// "It is dessert. Not any meals.", "that was lunch", "这是甜点": change the meal of what was just logged.
+const MEAL_LABEL = { dessert: 'dessert', desert: 'dessert', sweets: 'dessert', breakfast: 'breakfast', brunch: 'breakfast', lunch: 'lunch', dinner: 'dinner', supper: 'dinner', snack: 'snack' };
+const ZH_LABEL = { 甜点: 'dessert', 甜品: 'dessert', 早餐: 'breakfast', 早饭: 'breakfast', 午餐: 'lunch', 午饭: 'lunch', 晚餐: 'dinner', 晚饭: 'dinner', 零食: 'snack', 宵夜: 'snack', 夜宵: 'snack', 加餐: 'snack' };
+const LABEL_WORDS = Object.keys(MEAL_LABEL).join('|');
+const RELABEL_EN = new RegExp(`^(?:no[,.!]?\\s*|nope[,.!]?\\s*|actually[,]?\\s*)?(?:it(?:'s| is| was)|its|this (?:is|was)|that(?:'s| is| was)|thats|make it|change it to|save (?:it |that )?as|mark (?:it |that )?as|call it)\\s+(?:a |an |my |just |for )?(${LABEL_WORDS})\\b`);
+const RELABEL_NOT = new RegExp(`\\bnot (?:a |my |any )?(?:meals?|${LABEL_WORDS})\\b`);
+const RELABEL_ZH = new RegExp(`(?:这|那|它)?个?(?:是|算)(${Object.keys(ZH_LABEL).join('|')})`);
+export function relabelMeal(state, t, date) {
+  let meal = MEAL_LABEL[t.match(RELABEL_EN)?.[1]];
+  if (!meal && RELABEL_NOT.test(t)) meal = MEAL_LABEL[t.replace(RELABEL_NOT, '').match(new RegExp(`\\b(${LABEL_WORDS})\\b`))?.[1]];
+  if (!meal && t.length <= 20) meal = ZH_LABEL[t.match(RELABEL_ZH)?.[1]];
+  if (!meal) return null;
+  const last = state.lastLog;
+  const food = state.days?.[date]?.food;
+  if (!last || last.date !== date || !food?.length) return { intent: 'eatlog_relabel', text: `Nothing logged yet today to change. Send a photo or text what you ate, like "brownie for ${meal}".` };
+  for (const f of food.slice(-last.n)) f.meal = meal;
+  const zhName = { dessert: '甜点', breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '零食' }[meal];
+  return { intent: 'eatlog_relabel', text: /[一-鿿]/.test(t) ? `好的，已改成${zhName} ✅` : `Got it, saved as ${meal} ✅` };
 }

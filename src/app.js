@@ -225,7 +225,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     const shown = hide ? ["📸 Here's what I see:", ...res.items.map((i) => `• ${i.name}${i.portion ? ` (${i.portion})` : ''}`)] : lines;
     const logged = logItems(state, [{ name: mealName(res.items), kcal: totals.kcal, protein: totals.protein, qty: 1 }], { date, source: 'photo', meal });
     store.setChat(chatKey, state);
-    return { intent: 'photo_log', replies: [[...shown, '', logged, hide ? '' : `Saved as ${meal} 🍽️ If I got it wrong, tell me what it was.`].filter((x, i, a) => x !== '' || i < a.length - 1).join('\n')], nebius: { source: 'live', telemetry: res.telemetry } };
+    return { intent: 'photo_log', replies: [[...shown, '', logged, hide ? '' : `Saved as ${meal} 🍽️ Wrong meal? Text "it was dessert" (or lunch, snack...). Wrong food? Text UNDO.`].filter((x, i, a) => x !== '' || i < a.length - 1).join('\n')], nebius: { source: 'live', telemetry: res.telemetry } };
   }
 
   async function reply(chatKey, text) {
