@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { shouldUnderstand, parseRoute } from '../src/understand.js';
+import { createApp, configFromEnv } from '../src/app.js';
+import { Store } from '../src/store.js';
+
+test('only everyday sentences go to the model; commands, numbers and setup answers do not', () => {
+  assert.equal(shouldUnderstand('It is dessert. Not any meals.', {}), true);
+  assert.equal(shouldUnderstand('这是甜点', {}), true);
+  assert.equal(shouldUnderstand('workout 6pm', {}), false);
+  assert.equal(shouldUnderstand('2', {}), false);
+  assert.equal(shouldUnderstand('I want to lose fat please', { onboarding: 'goal' }), false);
+  assert.equal(shouldUnderstand('[photo]', {}), false);
+});
+
+test('the route keeps at most 2 commands and falls back on bad JSON', () => {
+  assert.deepEqual(parseRoute('{"commands":["it was dessert"]}'), { commands: ['it was dessert'] });
+  assert.deepEqual(parseRoute('ok {"commands":["a","b","c"]}'), { commands: ['a', 'b'] });
+  assert.deepEqual(parseRoute('{"chat":true}'), { chat: true });
+  assert.equal(parseRoute('no json here'), null);
+  assert.equal(parseRoute('{"commands":[]}'), null);
+});
+
+function appWith(routeFor) {
+  const config = { ...configFromEnv({ NEBIUS_API_KEY: 'k', NEBIUS_MODEL_ID: 'm' }), personHashSecret: 'x' };
+  const fetchImpl = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    const sys = body.messages[0].content;
+    const content = /route text messages/.test(sys) ? routeFor(body.messages[1].content) : 'Coach answer.';
+    return { ok: true, json: async () => ({ choices: [{ message: { content } }], model: body.model }) };
+  };
+  return createApp({ config, store: new Store(null), fetchImpl, now: () => new Date('2026-12-13T05:00:00Z') });
+}
+
+test('a natural sentence runs the command the model picked', async () => {
+  const app = appWith((t) => (/dessert/i.test(t) ? '{"commands":["it was dessert"]}' : /sleep/.test(t) ? '{"commands":["sleep, jog tomorrow","workout 7am"]}' : /burrito/.test(t) ? '{"commands":["I had a chicken burrito and a latte for lunch"]}' : '{"chat":true}'));
+  await app.brain({ text: 'skip', session: 's1' });
+  const r = await app.brain({ text: 'I had a chicken burrito and a latte', session: 's1' });
+  assert.match(r.body.intent, /eatlog/);
+  const d = await app.brain({ text: 'It is dessert. Not any meals.', session: 's1' });
+  assert.equal(d.body.intent, 'eatlog_relabel');
+  const z = await app.brain({ text: 'I want to sleep now, maybe jog tomorrow, remind me at 7', session: 's1' });
+  assert.equal(z.body.intent, 'later+reminders');
+  assert.match(z.body.replies.join('\n'), /Sleep well[\s\S]*7:00 am/);
+  const c = await app.brain({ text: 'is it bad to work out on my period?', session: 's1' });
+  assert.equal(c.body.intent, 'chat');
+});
+
+test('a command the rules do not know falls back to her own words', async () => {
+  const app = appWith(() => '{"commands":["purple banana dance"]}');
+  await app.brain({ text: 'skip', session: 's2' });
+  const r = await app.brain({ text: 'I had a chicken burrito for lunch today', session: 's2' });
+  assert.match(r.body.intent, /eatlog/);
+});

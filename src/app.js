@@ -9,6 +9,7 @@ import { logItems, localTime } from './daily.js';
 import { guessMeal, movedToday } from './moves.js';
 import { fridgeIdeas, formatIdeas } from './fridge.js';
 import { badgeText } from './nebius.js';
+import { shouldUnderstand, understand } from './understand.js';
 import { analyzeFoodPhoto, downloadPhoto, parseDataUrl, photoReplyLines, mealName, DEFAULT_VISION_MODEL } from './vision.js';
 import { parseDiet } from './food.js';
 import { describeAvoid, recipeDetail, groceryData, GOAL_FOOD_TIP, MEALS } from './food.js';
@@ -228,7 +229,44 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     return { intent: 'photo_log', replies: [[...shown, '', logged, hide ? '' : `Saved as ${meal} 🍽️ Wrong meal? Text "it was dessert" (or lunch, snack...). Wrong food? Text UNDO.`].filter((x, i, a) => x !== '' || i < a.length - 1).join('\n')], nebius: { source: 'live', telemetry: res.telemetry } };
   }
 
+  // Everyday sentences ("it's dessert, not a meal", "我要睡了 明天跑步"): the model on Nebius picks the bot's
+  // command(s), then the tested rules carry them out. Short exact commands and setup answers go straight to the rules.
   async function reply(chatKey, text) {
+    const prev = store.getChat(chatKey);
+    if (nebius.apiKey && nebius.baseUrl && shouldUnderstand(text, prev)) {
+      const today = localTime(now(), prev?.reminders?.tz ?? config.tz).date;
+      const u = await understand({ fetchImpl, baseUrl: config.llmBaseUrl, apiKey: config.llmApiKey, model: config.llmModel, text, justLogged: prev?.lastLog?.date === today });
+      const route = u.route;
+      log(`understand ${route?.chat ? 'chat' : route?.commands ? `commands=${route.commands.length}` : `none${u.error ? ` (${u.error})` : ''}`}${u.telemetry ? ` ${badgeText(u.telemetry)}` : ''}`);
+      if (route?.chat) {
+        const ai = await askCoach({ fetchImpl, baseUrl: config.llmBaseUrl, apiKey: config.llmApiKey, model: config.llmModel, text });
+        if (ai) return { intent: 'chat', replies: [ai], nebius: u.telemetry ? { source: 'live', telemetry: u.telemetry } : null };
+      }
+      if (route?.commands) {
+        const before = store.getChat(chatKey);
+        const results = [];
+        for (const cmd of route.commands) {
+          // Food she described: the model estimates every item (the built-in list may know only some of them).
+          const food = /^i had (.+?)(?: for (breakfast|lunch|dinner|snack|dessert))?\.?$/i.exec(cmd);
+          const items = food ? await askEstimate({ fetchImpl, baseUrl: config.llmBaseUrl, apiKey: config.llmApiKey, model: config.llmModel, text: food[1] }) : null;
+          if (items) {
+            const state = store.getChat(chatKey) ?? newState();
+            const date = localTime(now(), state.reminders?.tz ?? config.tz).date;
+            const meal = food[2]?.toLowerCase() ?? guessMeal(text.toLowerCase());
+            results.push({ intent: 'eatlog', replies: [logItems(state, items, { date, source: 'ai', meal })] });
+            store.setChat(chatKey, state);
+          } else results.push(await runRules(chatKey, cmd, text, { coach: false }));
+        }
+        if (results.every((r) => r.intent !== 'unknown')) {
+          return { intent: results.map((r) => r.intent).join('+'), replies: results.flatMap((r) => r.replies), nebius: results.find((r) => r.nebius)?.nebius ?? (u.telemetry ? { source: 'live', telemetry: u.telemetry } : null) };
+        }
+        if (before) store.setChat(chatKey, before); // the model's command didn't fit: undo and use the rules on her own words
+      }
+    }
+    return runRules(chatKey, text, text);
+  }
+
+  async function runRules(chatKey, text, original = text, { coach = true } = {}) {
     const workoutId = crypto.randomBytes(9).toString('base64url');
     const result = handle(store.getChat(chatKey), text, {
       dashId: crypto.randomBytes(16).toString('base64url'), dashUrl: (id) => `${config.publicBaseUrl}/me/${id}`,
@@ -268,8 +306,8 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       if (live?.text) replies = [live.text];
       if (live) nebiusInfo = { source: live.source, telemetry: live.telemetry };
     }
-    if (result.intent === 'unknown') {
-      const ai = await askCoach({ ...llm, text });
+    if (result.intent === 'unknown' && coach) {
+      const ai = await askCoach({ ...llm, text: original });
       if (ai) replies = [ai];
     }
     // Ingredients the built-in recipes don't cover well: ask the AI (Nebius) for a custom recipe.
