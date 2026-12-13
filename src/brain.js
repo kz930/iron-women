@@ -1,3 +1,4 @@
+import { parseMovePrefs, mergeMovePrefs, avoids, likes, hasMovePrefs, describeMovePrefs, MOVE_HINT } from './movePrefs.js';
 import { infoFor } from './exercises.js';
 import {
   parsePantry, parseDiet, describeAvoid, unusedAvoids, recipesFromPantry, formatRecipe,
@@ -213,26 +214,29 @@ function dose(kind, level, weighted, minutes, goal) {
   return `${sets} × ${reps}`;
 }
 
-export function buildWorkout({ minutes, equipment, focus, level, seed, goal = null }) {
+export function buildWorkout({ minutes, equipment, focus, level, seed, goal = null, prefs = null }) {
   const count = minutes <= 15 ? 3 : minutes <= 25 ? 4 : minutes <= 40 ? 5 : 6;
   const primary = LIB[equipment];
   const secondary = equipment === 'gym' ? LIB.dumbbells : LIB.bodyweight;
   const used = new Set();
   const exercises = [];
   const patterns = PATTERNS[focus].slice(0, count);
-  if (goal === 'fat_loss' && count >= 4) patterns[count - 1] = 'cardio'; // finish with a cardio burst
+  const cardio = prefs?.cardio ?? goal === 'fat_loss';
+  if (cardio && count >= 4) patterns[count - 1] = 'cardio'; // finish with a cardio burst
+  const poolFor = (pattern) => pattern === 'cardio' ? CARDIO : [...primary[pattern], ...(equipment === 'bodyweight' ? [] : secondary[pattern])];
   patterns.forEach((pattern, i) => {
-    const pool = pattern === 'cardio' ? CARDIO : [...primary[pattern], ...(equipment === 'bodyweight' ? [] : secondary[pattern])];
-    for (let k = 0; k < pool.length; k++) {
-      const [name, kind] = pool[(seed + i + k) % pool.length];
-      if (used.has(name)) continue;
-      used.add(name);
-      const weighted = equipment !== 'bodyweight' && pattern !== 'cardio' && primary[pattern].some(([n]) => n === name);
-      exercises.push({ name, dose: dose(kind, level, weighted, minutes, goal) });
-      break;
-    }
+    // Moves she said to skip are out; moves she loves come first. If a whole group is out
+    // (bad knees on leg day), borrow a safe move from another group.
+    const order = (pool) => pool.map((_, k) => pool[(seed + i + k) % pool.length]).filter(([n]) => !used.has(n) && !avoids(prefs, n));
+    let picks = order(poolFor(pattern));
+    if (!picks.length) picks = ['lower', 'back', 'core', 'arms'].flatMap((p) => order(poolFor(p)));
+    if (!picks.length) return;
+    const [name, kind] = picks.find(([n]) => likes(prefs, n)) ?? picks[0];
+    used.add(name);
+    const weighted = equipment !== 'bodyweight' && pattern !== 'cardio' && Object.values(primary).some((g) => g.some(([n]) => n === name));
+    exercises.push({ name, dose: dose(kind, level, weighted, minutes, goal) });
   });
-  return { minutes, equipment, focus, level, goal, exercises };
+  return { minutes, equipment, focus, level, goal, exercises, ...(hasMovePrefs(prefs) ? { fits: describeMovePrefs(prefs) } : {}) };
 }
 
 // "3 × 12" -> "3 rounds × 12 times", "3 × 40s" -> "3 rounds × 40 sec" (plain words, no gym jargon)
@@ -248,6 +252,7 @@ function formatWorkout(w, assumedEquipment, url) {
     'Warm up 3 min: march in place + arm circles.',
     ...w.exercises.map((e, i) => `${i + 1}. ${e.name}: ${humanDose(e.dose)}${infoFor(e.name) ? ` (${infoFor(e.name).cue})` : ''}`),
     `${(GOALS[w.goal] ?? GOALS.health).rest} Stop if anything hurts.`,
+    ...(w.fits ? [`✅ Fits you: ${w.fits}`] : []),
   ];
   if (url) lines.push(`👉 How to do each move, with a timer: ${url}`);
   if (assumedEquipment) lines.push('(I assumed no equipment. Say "dumbbells", "bands" or "gym" to switch.)');
@@ -526,6 +531,7 @@ function settingsMessage(state, tz) {
     `4️⃣ Food style: ${f.styleWish ?? (f.styles === undefined ? 'not set' : describeStyles(f.styles))}`,
     `5️⃣ Daily check-ins: ${r?.on ? `☀️ ${r.morning != null ? fmtClock(r.morning) : 'off'} · 🌙 ${r.evening != null ? fmtClock(r.evening) : 'off'} (${zone})` : 'off'}`,
     `6️⃣ Show calories: ${p.hideNumbers ? 'off' : 'on'}`,
+    `🏃 Moves: ${describeMovePrefs(state.moves) || 'no preferences yet'} (say "no lunges", "bad knees", "I love squats" or CLEAR MOVES)`,
     'DELETE MY DATA erases your height, weight and age. STOP turns everything off.',
   ].join('\n');
 }
@@ -538,6 +544,7 @@ function onboardSummary(state) {
     p.days && `${plural(p.days, 'day')} a week`, avoid, state.food?.styles?.length && describeStyles(state.food.styles),
   ].filter(Boolean);
   return `All set! 🎯 ${parts.join(' · ')}\nYour workouts and meal ideas will match this.\n\n` + ASK_WORKOUT + FOOD_HINT +
+    '\n💡 Tell me anytime what you love or want to avoid, like "no jumping", "bad knees" or "I love running". I\'ll remember.' +
     '\n🌙 Optional: text CYCLE and I\'ll fit workouts and food to your period cycle.';
 }
 
@@ -910,6 +917,27 @@ export function handle(prev, text, { now = new Date(), tz = 'America/Los_Angeles
     // Cycle: "period started Dec 3", "my cycle is 30 days", CYCLE, CYCLE OFF.
     const cyc = handleCycle(state, t, local.date);
     if (cyc) return out(cyc.intent, cyc.text);
+    // Move preferences: "bad knees", "no jumping", "I love running", MOVES, CLEAR MOVES.
+    const mp = parseMovePrefs(t);
+    if (mp) {
+      const setupQ = { goal: GOAL_Q, experience: EXPERIENCE_Q, days: DAYS_Q }[state.onboarding];
+      const andSetup = (text) => setupQ ? `${text}\n\n${setupQ}` : text;
+      if (mp.show) return out('moves', andSetup(`🏃 Your moves: ${describeMovePrefs(state.moves) || 'no preferences yet'}.\nSay "no lunges", "bad knees" or "I love squats" to change them, or CLEAR MOVES to start over.`));
+      if (mp.clear) { delete state.moves; return out('moves', andSetup('Done. I forgot your move preferences, so workouts are back to the full mix.')); }
+      state.moves = mergeMovePrefs(state.moves, mp);
+      const said = describeMovePrefs({ avoid: mp.avoid, like: mp.like, cardio: mp.cardio });
+      const got = `Got it 👍 ${said[0].toUpperCase()}${said.slice(1)} from now on. Text SETTINGS to see what I remember.`;
+      const a = state.active;
+      if (a && !setupQ) {
+        // She is looking at a workout right now: swap it at once so she sees the change.
+        const workout = buildWorkout({ minutes: a.minutes, equipment: a.equipment, focus: a.focus, level: a.level, seed: state.total, goal: a.goal, prefs: state.moves });
+        if (workoutId) workout.id = workoutId;
+        workout.restSec = (GOALS[workout.goal] ?? GOALS.health).restSec;
+        state.active = workout;
+        return out('plan', `${got}\n\nHere's your workout again with that change:\n\n` + formatWorkout(workout, false, workoutId && workoutUrl ? workoutUrl(workoutId) : null));
+      }
+      return out('moves', andSetup(got));
+    }
     // "ran 30 min", "did yoga for 45 minutes, 200 cal": a workout she did on her own.
     const move = parseMove(t);
     if (move && !(state.active && /\b(done|finished|completed?)\b/.test(t))) return out('move_log', logMove(state, move, { now, tz, date: local.date }));
@@ -1074,7 +1102,7 @@ export function handle(prev, text, { now = new Date(), tz = 'America/Los_Angeles
     // "Sample workout": see one now, then carry on with the setup question.
     const SETUP_Q = { goal: GOAL_Q, experience: EXPERIENCE_Q, days: DAYS_Q };
     if (/\bsample\b/.test(t) && SETUP_Q[state.onboarding] && !workoutRequest) {
-      const workout = buildWorkout({ minutes: 20, equipment: 'bodyweight', focus: 'full', level: state.level, seed: state.total, goal: state.profile?.goal ?? null });
+      const workout = buildWorkout({ minutes: 20, equipment: 'bodyweight', focus: 'full', level: state.level, seed: state.total, goal: state.profile?.goal ?? null, prefs: state.moves });
       if (workoutId) workout.id = workoutId;
       workout.restSec = (GOALS[workout.goal] ?? GOALS.health).restSec;
       state.active = workout;
@@ -1180,6 +1208,7 @@ export function handle(prev, text, { now = new Date(), tz = 'America/Los_Angeles
       level: phase?.level ? Math.max(MIN_LEVEL, state.level + phase.level) : state.level,
       seed: state.total,
       goal: state.profile?.goal ?? null,
+      prefs: state.moves,
     });
     state.pending = null;
     if (workoutId) workout.id = workoutId;
@@ -1187,7 +1216,10 @@ export function handle(prev, text, { now = new Date(), tz = 'America/Los_Angeles
     state.active = workout;
     const note = minutes > 90 ? 'I capped it at 90 minutes.\n' : '';
     const cycleTip = phase ? `\n\n${phaseLine(phase)}: ${phase.train}${phase.level ? ' I made this one a little lighter.' : ''}` : '';
-    return out(phase ? 'plan_cycle' : 'plan', note + formatWorkout(workout, equipment == null, workoutId && workoutUrl ? workoutUrl(workoutId) : null) + cycleTip);
+    // The first two workouts teach her she can say what she does not like.
+    let hint = '';
+    if (!hasMovePrefs(state.moves) && (state.moveHints ?? 0) < 2) { state.moveHints = (state.moveHints ?? 0) + 1; hint = `\n\n${MOVE_HINT}`; }
+    return out(phase ? 'plan_cycle' : 'plan', note + formatWorkout(workout, equipment == null, workoutId && workoutUrl ? workoutUrl(workoutId) : null) + cycleTip + hint);
   }
 
   return out('unknown', HELP);

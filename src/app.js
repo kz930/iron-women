@@ -103,8 +103,11 @@ export function suggestionsFor(intent, state) {
       { label: 'I finished it 💪', text: 'done' },
       { label: 'Finished, too easy', text: 'done, too easy' },
       { label: 'Finished, too hard', text: 'done, too hard' },
+      ...(state?.moves?.avoid?.includes('knees') ? [] : [{ label: '🦵 Bad knees', text: 'bad knees' }]),
     ];
   }
+  if (intent === 'moves') return [...ASK_WORKOUT_CHIPS];
+  if (intent === 'onboard_done') return [...ASK_WORKOUT_CHIPS, { label: '🌙 Fit to my cycle', text: 'cycle' }];
   if (intent === 'log' || intent === 'log_duplicate') {
     return [{ label: 'What should I eat today?', text: 'meals' }, { label: 'My progress', text: 'stats' }];
   }

@@ -92,7 +92,7 @@ test('any food you say you do not eat is remembered, even ones not in the recipe
   assert.match(r.text, /None of my recipes use cilantro/);
   assert.match(say('no okra').text, /no okra/); // unknown food: trust the user
   assert.match(say("I don't like onions").text, /no onion/);
-  assert.equal(say('I hate burpees').intent, 'unknown'); // not food
+  assert.equal(say('I hate burpees').intent, 'moves'); // not food: a move preference
   assert.equal(say('no problem').intent, 'unknown');
   assert.equal(say('no equipment, 20 min').intent, 'plan');
   for (let i = 0; i < 5; i++) {
