@@ -52,3 +52,10 @@ test('a command the rules do not know falls back to her own words', async () => 
   const r = await app.brain({ text: 'I had a chicken burrito for lunch today', session: 's2' });
   assert.match(r.body.intent, /eatlog/);
 });
+
+test('a minute count the model made up is refused', async () => {
+  const { keepHerNumbers } = await import('../src/understand.js');
+  assert.equal(keepHerNumbers({ commands: ['30 min at home legs'] }, '我有20分钟 在家 想练腿'), null);
+  assert.deepEqual(keepHerNumbers({ commands: ['20 min at home legs'] }, '我有20分钟 在家 想练腿'), { commands: ['20 min at home legs'] });
+  assert.deepEqual(keepHerNumbers({ commands: ['workout 7am'] }, '明天早上7点提醒我跑步'), { commands: ['workout 7am'] });
+});

@@ -9,9 +9,9 @@ Turn the message into 1 or 2 commands from this list, filled in with her details
 
 Commands (copy the shape exactly, in English):
 WORKOUTS
-- "30 min at home legs" / "20 min dumbbells upper" / "45 min at the gym" : she wants a workout now (minutes, place or equipment, body part if said)
+- "<N> min at home <body part>" / "<N> min dumbbells <body part>" / "<N> min at the gym" : she wants a workout now. <N> is HER number of minutes
 - "done" / "done too easy" / "done too hard" : she finished the workout
-- "ran 30 min" / "walked 40 min" / "did yoga 45 min" : log a workout she did on her own
+- "ran <N> min" / "walked <N> min" / "did yoga <N> min" : log a workout she did on her own
 - "skip" : she is resting today
 - "sleep, jog tomorrow" / "not now" / "tired" : she won't train now (keep "sleep" and any move she plans for later)
 FOOD
@@ -27,11 +27,11 @@ BODY
 - "bad knees" / "bad back" / "no jumping" / "no <move>" / "I love <move>" / "moves" / "clear moves"
 - "calories" : her daily calorie target
 REMINDERS
-- "workout 7am" (daily nudge to move) / "morning 7:30" / "summary 10pm" / "no workout reminder" / "reminders off" / "time zone <city>"
+- "workout <time>" (daily nudge to move, like "workout 7am") / "morning <time>" / "summary <time>" / "no workout reminder" / "reminders off" / "time zone <city>"
 OTHER
 - "stats" / "dashboard" (charts of her progress) / "settings" / "help"
 
-Rules: never invent foods, numbers or times she did not say. Use dates as she said them. If she says "tomorrow at 7" for a workout, use "workout 7am".
+Rules: never invent foods, numbers or times she did not say. Copy her numbers exactly (20 stays 20). Use dates as she said them. If she says "tomorrow at 7" for a workout, use "workout 7am".
 If a message mixes a command and a question, give the command. If unsure, reply {"chat":true}.`;
 
 const CJK = /[㐀-鿿]/;
@@ -68,5 +68,52 @@ export async function understand({ fetchImpl, baseUrl, apiKey, model, text, just
     messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: String(text).slice(0, 500) + note }],
   });
   if (!res.ok) return { route: null, telemetry: res.telemetry, error: res.error };
-  return { route: parseRoute(res.text), telemetry: res.telemetry };
+  return { route: keepHerNumbers(parseRoute(res.text), text), telemetry: res.telemetry };
+}
+
+// A minute count or amount the model wrote must be one she wrote. Times like "7am" may come from words ("早上7点").
+export function keepHerNumbers(route, text) {
+  if (!route?.commands) return route;
+  const hers = new Set(String(text).match(/\d+/g) ?? []);
+  if (!hers.size) return route;
+  const ok = route.commands.every((c) => (c.match(/\b\d+(?=\s*(?:min|minutes?|x|times?|kg|lb|g)\b)/gi) ?? []).every((n) => hers.has(n)));
+  return ok ? route : null;
+}
+
+// Her language: Chinese when she writes Chinese, English when she writes a real English sentence.
+// Short commands ("DONE", "2", "workout 6pm") keep whatever she used before.
+export function detectLang(text, prev) {
+  const t = String(text ?? '');
+  if (CJK.test(t)) return 'zh';
+  if (/[a-z]{2,}/i.test(t) && t.trim().split(/\s+/).length >= 3) return 'en';
+  return prev ?? 'en';
+}
+
+const ZH_SYSTEM = `Translate each text message from a fitness coach into natural Simplified Chinese, the way a friend texts. Keep it short.
+Keep exactly as they are: links, numbers, units like cal, g, min, kg, emoji, line breaks, bullets and numbering.
+Keep in English anything she should text back: UPPERCASE commands (DONE, UNDO, MEALS, STATS, DASHBOARD, SETTINGS, SKIP, STOP) and examples in quotes like "workout 7am" or "30 min run". You may add the Chinese meaning after them in brackets.
+Food and exercise names: translate them, unless already Chinese.
+Reply with JSON only: {"messages":["...", "..."]}, one for each message, same order.`;
+
+// Returns the replies in Chinese, or null (then the English replies are sent).
+export async function toChinese({ fetchImpl, baseUrl, apiKey, model, replies }) {
+  const todo = replies.map((r) => String(r ?? ''));
+  if (!todo.length || todo.every((r) => !r.trim() || (r.match(/[㐀-鿿]/g)?.length ?? 0) > r.length / 4)) return null;
+  const res = await nebiusChat({
+    fetchImpl, baseUrl, apiKey, model, maxTokens: 1800, temperature: 0.2, timeoutMs: 12000,
+    messages: [{ role: 'system', content: ZH_SYSTEM }, { role: 'user', content: JSON.stringify({ messages: todo }) }],
+  });
+  if (!res.ok) return null;
+  try {
+    const json = JSON.parse(res.text.slice(res.text.indexOf('{'), res.text.lastIndexOf('}') + 1));
+    const out = json.messages;
+    if (!Array.isArray(out) || out.length !== todo.length || out.some((m) => typeof m !== 'string' || !m.trim())) return null;
+    // Links must survive the translation; if one went missing, send the English.
+    for (let i = 0; i < todo.length; i++) {
+      for (const url of todo[i].match(/https?:\/\/\S+/g) ?? []) if (!out[i].includes(url.replace(/[).,]+$/, ''))) return null;
+    }
+    return out;
+  } catch {
+    return null;
+  }
 }

@@ -9,7 +9,7 @@ import { logItems, localTime } from './daily.js';
 import { guessMeal, movedToday } from './moves.js';
 import { fridgeIdeas, formatIdeas } from './fridge.js';
 import { badgeText } from './nebius.js';
-import { shouldUnderstand, understand } from './understand.js';
+import { shouldUnderstand, understand, detectLang, toChinese } from './understand.js';
 import { analyzeFoodPhoto, downloadPhoto, parseDataUrl, photoReplyLines, mealName, DEFAULT_VISION_MODEL } from './vision.js';
 import { parseDiet } from './food.js';
 import { describeAvoid, recipeDetail, groceryData, GOAL_FOOD_TIP, MEALS } from './food.js';
@@ -232,6 +232,20 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
   // Everyday sentences ("it's dessert, not a meal", "我要睡了 明天跑步"): the model on Nebius picks the bot's
   // command(s), then the tested rules carry them out. Short exact commands and setup answers go straight to the rules.
   async function reply(chatKey, text) {
+    const out = await replyEnglish(chatKey, text);
+    // Reply in her language: remembered per chat, so "DONE" after Chinese messages still gets Chinese.
+    const state = store.getChat(chatKey);
+    const lang = detectLang(text, state?.lang);
+    if (state && state.lang !== lang) { state.lang = lang; store.setChat(chatKey, state); }
+    if (lang === 'zh' && nebius.apiKey && nebius.baseUrl && out.replies?.length) {
+      const zh = await toChinese({ fetchImpl, baseUrl: config.llmBaseUrl, apiKey: config.llmApiKey, model: config.llmModel, replies: out.replies });
+      log(`translate zh ${zh ? 'ok' : 'skipped'}`);
+      if (zh) return { ...out, replies: zh };
+    }
+    return out;
+  }
+
+  async function replyEnglish(chatKey, text) {
     const prev = store.getChat(chatKey);
     if (nebius.apiKey && nebius.baseUrl && shouldUnderstand(text, prev)) {
       const today = localTime(now(), prev?.reminders?.tz ?? config.tz).date;
