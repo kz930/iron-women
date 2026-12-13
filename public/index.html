@@ -131,7 +131,16 @@
   .empty { color:var(--muted); font-size:.9rem; }
   footer { padding:40px 0 56px; color:var(--muted); font-size:.85rem; border-top:1px solid var(--line); margin-top:24px; }
 
+  .prog { display:grid; grid-template-columns:1.1fr .9fr; gap:48px; align-items:center; }
+  .prog .iphone { justify-self:center; }
+  .prog .screen { --k:.79; }
+  .prog .screen iframe { flex:none; border:0; display:block; width:375px; height:calc(100% / var(--k)); transform:scale(var(--k)); transform-origin:0 0; }
+  .proglist { list-style:none; padding:0; margin:18px 0 22px; display:grid; gap:10px; }
+  .proglist li { padding:12px 16px; border:1px solid var(--line); border-radius:14px; background:var(--card); }
+  .proglist b { color:var(--accent); margin-right:6px; }
+  .fine { color:var(--muted); font-size:.85rem; margin:12px 0 0; }
   @media (max-width: 900px) {
+    .prog { grid-template-columns:1fr; gap:32px; }
     .hero { grid-template-columns:1fr; gap:36px; padding-top:8px; }
     .grid3, .cmds, .steps3, .try { grid-template-columns:1fr; }
     .band { padding:32px 22px; border-radius:24px; }
@@ -141,6 +150,7 @@
   @media (max-width: 420px) {
     .wrap { padding:0 16px; }
     .iphone { width:300px; } .screen { height:640px; }
+    .prog .screen { --k:.736; }
     .btn { padding:12px 14px; font-size:.95rem; white-space:nowrap; }
     .numbtns .btn { flex:1; }
   }
@@ -152,6 +162,7 @@
     <a class="logo" href="/">Iron Women</a>
     <nav>
       <a href="#features">Features</a>
+      <a href="#progress">Progress</a>
       <a href="#commands">What to text</a>
       <a href="#try">Try it</a>
       <a class="pill" href="{{SMS_HREF}}">Text START</a>
@@ -162,7 +173,7 @@
     <div>
       <span class="eyebrow">A coach for women, in iMessage</span>
       <h1>Your fitness coach lives in your <em>texts.</em></h1>
-      <p class="lede">Workouts that fit your cycle, your body and your day. Snap your plate for calories. Get dinner from what's in your fridge. No app. No login. Just text.</p>
+      <p class="lede">Workouts that fit your cycle, your body and your day. Snap your plate for calories. Get dinner from what's in your fridge. See your progress on a private page. No app. No login. Just text.</p>
       <div class="numcard">
         <div class="label">Text <b>START</b> to</div>
         <div class="numrow"><a class="bignum" href="{{SMS_HREF}}">{{NUMBER}}</a><button type="button" class="iconbtn copy" data-num="{{NUMBER_RAW}}" title="Copy number" aria-label="Copy number"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button></div>
@@ -218,6 +229,28 @@ Saved as breakfast</div>
       <div><div class="n">1</div><h3>Text START</h3><p>Answer 3 quick questions about your goal. Takes under a minute.</p></div>
       <div><div class="n">2</div><h3>Tell it your day</h3><p>Like <code>30 min at home, legs</code>. You get a workout link with a voice that counts for you.</p></div>
       <div><div class="n">3</div><h3>Train, eat, repeat</h3><p>Text <code>DONE</code>, snap your meals, and watch your streak grow on your private dashboard.</p></div>
+    </div>
+  </section>
+
+  <section class="block" id="progress">
+    <div class="prog">
+      <div>
+        <p class="kicker">Your progress</p>
+        <h2>See your day, week, month and trend.</h2>
+        <p class="sub">Text <code>DASHBOARD</code> and you get a private link to your own progress page. Everything you text and every photo you send shows up there.</p>
+        <ul class="proglist">
+          <li><b>Today</b> what you ate, how you moved, and eaten vs burned</li>
+          <li><b>Week</b> workouts and minutes each day, and your food rhythm</li>
+          <li><b>Month</b> a calendar of the days you trained and logged food</li>
+          <li><b>Trend</b> the last 8 weeks, so you can see yourself improve</li>
+        </ul>
+        <div class="numbtns">
+          <a class="btn primary" href="sms:{{NUMBER_RAW}}&body=DASHBOARD">Text DASHBOARD</a>
+          <a class="btn ghost" href="/me/demo?demo=1" target="_blank" rel="noopener">See a sample →</a>
+        </div>
+        <p class="fine">Only people with the link can open it. Text NEW LINK to change it.</p>
+      </div>
+      <div class="iphone small"><div class="screen"><iframe src="/me/demo?demo=1" title="Sample progress page" loading="lazy"></iframe></div></div>
     </div>
   </section>
 
