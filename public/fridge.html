@@ -87,8 +87,8 @@
   .textto { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; }
   .textto span { color: var(--muted); font-size: .9rem; }
   .bignum { font-size: 1.5rem; font-weight: 800; color: var(--ink); text-decoration: none; white-space: nowrap; }
-  .copy { border: 0; background: var(--brand-soft); color: var(--brand); font: inherit; font-weight: 700; font-size: .85rem; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
-  .copy.done { background: var(--good-soft); color: var(--good); }
+  .copy { display: inline-grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line); background: var(--card); color: var(--brand); border-radius: 10px; cursor: pointer; padding: 0; }
+  .copy.done { color: var(--good); border-color: var(--good); }
   a { color: var(--brand); font-weight: 700; }
   .muted { color: var(--muted); font-size: .82rem; text-align: center; margin: 18px 0 0; }
   .err { color: #a3301b; font-weight: 700; }
@@ -144,7 +144,7 @@
     <div class="icon"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></div>
     <div>
       <p>Works in iMessage too. Tell the coach what's in your fridge, or <b>send a photo of your plate</b> for calories.</p>
-      <div class="textto"><span>Text <b>START</b> to</span> <a class="bignum" href="sms:+16506989504?&body=START">+1 (650) 698-9504</a> <button type="button" class="copy" data-num="+16506989504">Copy</button></div>
+      <div class="textto"><span>Text <b>START</b> to</span> <a class="bignum" href="sms:+16506989504?&body=START">+1 (650) 698-9504</a> <button type="button" class="copy" data-num="+16506989504" title="Copy number" aria-label="Copy number"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button></div>
     </div>
   </section>
 
@@ -243,9 +243,9 @@ $('ideas').onclick = (ev) => {
 };
 
 document.querySelectorAll('.copy').forEach((b) => b.onclick = async () => {
-  const before = b.textContent;
-  try { await navigator.clipboard.writeText(b.dataset.num); b.textContent = '✓ Copied'; b.classList.add('done'); } catch { b.textContent = b.dataset.num; }
-  setTimeout(() => { b.textContent = before; b.classList.remove('done'); }, 2000);
+  const before = b.innerHTML;
+  try { await navigator.clipboard.writeText(b.dataset.num); b.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'; b.classList.add('done'); b.title = 'Copied'; } catch { b.textContent = b.dataset.num; }
+  setTimeout(() => { b.innerHTML = before; b.classList.remove('done'); b.title = 'Copy number'; }, 1800);
 });
 </script>
 </body>

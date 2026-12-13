@@ -10,9 +10,8 @@ export const daysBetween = (a, b) => Math.round((toDate(b) - toDate(a)) / DAY);
 
 const PERIOD_RE = /\b(?:(?:my )?period (?:started|start(?:s|ed)? on|came|began|is here)|got my period|started my period|first day of (?:my )?period|i'?m on my period|on my period)\b/;
 
-// "period started", "got my period yesterday", "period started dec 3", "period started 12/3", "3 days ago"
-export function parsePeriodStart(t, today) {
-  if (!PERIOD_RE.test(t)) return null;
+// "yesterday", "3 days ago", "dec 3", "3 dec", "12/3", or today. 'too_old' past 60 days.
+function parseWhen(t, today) {
   const year = Number(today.slice(0, 4));
   let d = null;
   const ago = t.match(/(\d{1,2})\s*days?\s*ago/);
@@ -29,6 +28,19 @@ export function parsePeriodStart(t, today) {
   if (d > today) d = iso(new Date(Date.UTC(year - 1, Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)), 12))); // "dec 30" said in January
   const back = daysBetween(d, today);
   return back >= 0 && back <= 60 ? d : 'too_old';
+}
+
+// "period started", "got my period yesterday", "period started dec 3", "period started 12/3", "3 days ago"
+export function parsePeriodStart(t, today) {
+  if (!PERIOD_RE.test(t) || END_RE.test(t)) return null;
+  return parseWhen(t, today);
+}
+
+// "period ended", "my period is over", "period stopped yesterday", "period finished 2 days ago"
+const END_RE = /\b(?:(?:my )?period(?:'s| is| has)? (?:ended|end(?:s|ed)? on|is over|over|finished|stopped|done|gone|went away)|(?:my )?period (?:just )?(?:ended|stopped|finished)|end of (?:my )?period|no more period)\b/;
+export function parsePeriodEnd(t, today) {
+  if (!END_RE.test(t)) return null;
+  return parseWhen(t, today);
 }
 
 // "my cycle is 30 days", "cycle length 26", "cycle 32"
@@ -75,9 +87,10 @@ export function cyclePhase(cycle, date) {
   if (since < 0) return null;
   const day = (since % len) + 1;
   const ov = len - 14; // ovulation day, about 14 days before the next period
-  const key = day <= 5 ? 'period' : day < ov - 1 ? 'follicular' : day <= ov + 1 ? 'ovulation' : day > len - 4 ? 'premenstrual' : 'luteal';
+  const bleed = cycle.periodLen ?? 5;
+  const key = day <= bleed ? 'period' : day < ov - 1 ? 'follicular' : day <= ov + 1 ? 'ovulation' : day > len - 4 ? 'premenstrual' : 'luteal';
   const nextIn = len - day + 1;
-  return { key, day, len, nextIn, stale: since >= len * 2, ...PHASES[key] };
+  return { key, day, len, nextIn, periodLen: bleed, periodSet: cycle.periodLen != null, stale: since >= len * 2, ...PHASES[key] };
 }
 
 export function phaseLine(p) {
@@ -89,6 +102,7 @@ export function cycleReport(p) {
     phaseLine(p),
     `🏋️ ${p.train}`,
     `🍽️ ${p.food}`,
+    p.key === 'period' && !p.periodSet ? 'When it ends, text "period ended" so I know how long yours lasts.' : null,
     p.stale ? 'It\'s been a while since you told me your period date. Text "period started" when the next one comes so I stay accurate.' : null,
   ].filter(Boolean).join('\n');
 }
@@ -97,4 +111,4 @@ export const CYCLE_NOTE = 'General guidance, not medical advice. Cycles vary; ho
 
 export const CYCLE_HOW = 'I can fit your workouts and food to your cycle 🌙\n' +
   'Text the first day of your last period, like "period started Dec 3" (or just "period started" if it\'s today).\n' +
-  'Different cycle length? Text "my cycle is 30 days". It stays private between us.';
+  'When it ends, text "period ended". Different cycle length? Text "my cycle is 30 days". It stays private between us.';

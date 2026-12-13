@@ -96,3 +96,26 @@ test('a photo with no words gets a friendly reply instead of silence', async () 
   assert.equal(r.intent, 'photo');
   assert.match(r.text, /can't see photos yet[\s\S]*30 min at home/);
 });
+
+test('calories today: English and Chinese questions show the log, Chinese meals get logged', () => {
+  const say = chat();
+  assert.match(say('今天吃了多少卡啊').text, /Nothing logged yet today/);
+  say('I had a chicken burrito for lunch');
+  const r = say('how many calories today');
+  assert.equal(r.intent, 'eatlog_today');
+  assert.match(r.text, /Today so far:[\s\S]*burrito[\s\S]*Total: ~/);
+  assert.equal(say('今天吃了多少卡').intent, 'eatlog_today');
+  assert.equal(say('午饭吃了三文鱼和薯条').intent, 'eatlog_ai'); // the app asks the model for the estimate
+  assert.equal(say('how many calories should i eat').intent, 'onboard_body'); // the target question still works
+});
+
+test('period end: sets how long the period lasts, and the phase uses it', () => {
+  const say = chat();
+  assert.match(say('period started 4 days ago').text, /When it ends, text "period ended"/);
+  const r = say('period ended yesterday');
+  assert.equal(r.intent, 'cycle_set');
+  assert.match(r.text, /Your period lasted 4 days/);
+  assert.equal(say.state().cycle.periodLen, 4);
+  assert.match(say('cycle').text, /Cycle day 5 \(follicular/);
+  assert.match(chat()('my period is over').text, /When did that period start/);
+});

@@ -108,14 +108,35 @@ const EAT_WORDS = /\b(i had|i've had|ive had|i ate|i just ate|just ate|ate|had|o
 const NOT_EATING = /workout|\btrain|exercise|\bmins?\b|minutes|\bgym\b|\bhave\b|great day|good day|bad day|fun|time|enough|done|finished|too (easy|hard)/;
 
 // Returns { intent, text } for food logging, or null when the message is not about what they ate.
+// "how many calories today", "what did I eat today", "今天吃了多少卡", "今天的热量"
+const CAL_Q = /\b(how many|how much|total|my|today'?s?)\b.*\b(calories|cals?|kcal|protein)\b|\b(calories|cals?|kcal)\b.*\b(today|so far)\b|\bwhat (did|have) i (eat|eaten|had)\b|\b(food log|my food|what i ate)\b|吃了多少|多少卡|卡路里|热量|今天吃了什么|吃了啥/;
+const ZH_EAT = /(吃了|喝了|早餐|午餐|晚餐|早饭|午饭|晚饭|宵夜|零食)/;
+
+export function todaySoFar(state, date) {
+  const log = todaysLog(state, date);
+  const hide = state.profile?.hideNumbers;
+  if (!log.entries.length) return 'Nothing logged yet today. Tell me what you ate, like "2 eggs and toast for breakfast", or send a photo of your plate.';
+  const tot = logTotals(state);
+  const target = state.profile?.targets && !state.profile.targets.minor ? state.profile.targets : null;
+  const lines = ['🍽️ Today so far:', ...log.entries.map((e) => `• ${e.name}${hide ? '' : ` (~${n(e.kcal)} cal)`}`)];
+  if (!hide) {
+    lines.push('', `Total: ~${n(tot.kcal)} cal · ${tot.protein} g protein`);
+    if (target) lines.push(target.kcal - tot.kcal > 0 ? `About ${n(target.kcal - tot.kcal)} cal left of your ${n(target.kcal)}.` : `That's around your ${n(target.kcal)} target for today.`);
+  }
+  lines.push('Text DASHBOARD for your week and month.');
+  return lines.join('\n');
+}
+
 export function handleFoodLog(state, t, { date }) {
+  if (CAL_Q.test(t) && !/\b(burn|burned|burnt)\b/.test(t)) return { intent: 'eatlog_today', text: todaySoFar(state, date) };
   if (/^(undo|oops|wrong|delete last|remove last)\b/.test(t)) {
     const log = todaysLog(state, date);
     const gone = log.entries.pop();
     if (gone) undoFood(state, date);
     return { intent: 'eatlog_undo', text: gone ? `Removed: ${gone.name} ✅` : 'Nothing to undo today.' };
   }
-  if (!EAT_WORDS.test(t) || NOT_EATING.test(t)) return null;
+  const zh = ZH_EAT.test(t);
+  if (!zh && (!EAT_WORDS.test(t) || NOT_EATING.test(t))) return null;
 
   // "I ate my lunch" / "had the dinner": the planned meal from MEALS.
   const planned = t.match(/\b(?:ate|had)\s+(?:my |the |today'?s )?(breakfast|lunch|dinner|snack)\b(?!\s+(?:at|out|with))/);

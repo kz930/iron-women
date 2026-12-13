@@ -8,7 +8,7 @@ import {
 import { parseEatOut, describeItem } from './eatout.js';
 import { builtInIdeas, splitHaveLacking, formatIdeas, formatPick } from './fridge.js';
 import { parseMove, estimateKcal, recordWorkout, movedToday } from './moves.js';
-import { parsePeriodStart, parseCycleLength, cyclePhase, cycleReport, phaseLine, CYCLE_NOTE, CYCLE_HOW, DEFAULT_LEN } from './cycle.js';
+import { parsePeriodStart, parseCycleLength, cyclePhase, cycleReport, phaseLine, CYCLE_NOTE, CYCLE_HOW, DEFAULT_LEN, parsePeriodEnd, daysBetween } from './cycle.js';
 import { parseBody, computeTargets, formatTargets, describeMissing, parsePace, parseCustomKcal, PACES, KCAL_MIN, KCAL_MAX } from './body.js';
 import {
   localTime, fmtClock, parseClock, parseZone, ZONE_NAMES, reminderState, handleFoodLog, logTotals, todaysLog,
@@ -434,6 +434,16 @@ function handleCycle(state, t, today) {
     state.cycle = { on: false };
     return { intent: 'cycle_off', text: 'Done. Cycle tracking is off and your dates are deleted. Text CYCLE anytime to turn it back on.' };
   }
+  const end = parsePeriodEnd(t, today);
+  if (end === 'too_old') return { intent: 'cycle_retry', text: 'That\'s more than 2 months ago. Text when your most recent period ended, like "period ended Dec 8".' };
+  if (end) {
+    if (!state.cycle?.start) return { intent: 'cycle_retry', text: 'Got it. When did that period start? Text it like "period started Dec 3", and I\'ll remember both.' };
+    const days = daysBetween(state.cycle.start, end) + 1;
+    if (days < 2 || days > 10) return { intent: 'cycle_retry', text: `That would make your period ${days < 2 ? 'less than 2 days' : `${days} days`} long, from ${state.cycle.start}. If the start date is wrong, text "period started Dec 3" first.` };
+    state.cycle = { ...state.cycle, on: true, periodLen: days };
+    const p = cyclePhase(state.cycle, today);
+    return { intent: 'cycle_set', text: `Got it 🌙 Your period lasted ${days} days. I'll use that for your next cycles too.` + (p ? `\n${cycleReport(p)}` : '') };
+  }
   const start = parsePeriodStart(t, today);
   const len = /\bcycle\b/.test(t) ? parseCycleLength(t) : null;
   if (start === 'too_old') return { intent: 'cycle_retry', text: 'That\'s more than 2 months ago. Text the first day of your most recent period, like "period started Dec 3".' };
@@ -636,7 +646,7 @@ function handleBodyCommands(state, t) {
     if (p) { delete p.body; delete p.targets; }
     return { intent: 'body_deleted', text: 'Deleted 🗑️ Your height, weight, age and calorie target are gone. Your workouts and streak are kept. Text CALORIES anytime to set a new target.' };
   }
-  if (/^(calories|my calories|calorie target|food goal|my target|targets?|macros|how many calories.*)$/.test(t)) {
+  if (/^(calories|my calories|calorie target|food goal|my target|targets?|macros|how many calories (?:should|do|can) i (?:eat|need|have).*)$/.test(t)) {
     if (p?.targets && !p.hideNumbers) return { intent: 'body_target', text: formatTargets(p.targets, p) + '\n\nText CALORIES UPDATE to change them.' };
     if (p?.hideNumbers) return { intent: 'body_target', text: 'Calories are hidden. Text SHOW CALORIES to see your target.' };
     state.onboarding = 'body'; state.bodyOnly = true;

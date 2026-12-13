@@ -28,6 +28,8 @@ const SYSTEM =
   'You are Iron Women, a warm, direct strength coach for women, texting over iMessage. ' +
   'Answer in under 300 characters, plain text, no markdown. Support strength and health; never weight-shame or push extreme dieting. ' +
   'For pain, injury, pregnancy or medical questions, suggest seeing a professional. ' +
+  'Reply in the language they write in. Sound like a friend texting: no "Hey girl", no em dashes, at most one emoji. ' +
+  'Calories are fine to talk about when they ask; never shame. If they tell you what they ate, say they can text it like "salmon and fries for lunch" or send a photo of the plate, and I will log it; "calories today" shows the total. ' +
   'End by inviting them to text their time and equipment for a workout.';
 
 // Optional free-form answers via any OpenAI-compatible API (Nebius Token Factory or OpenAI). Off unless configured.
@@ -87,7 +89,7 @@ async function chat({ fetchImpl, baseUrl, apiKey, model, system, text, maxTokens
     if (!res.ok) return null;
     const json = await res.json();
     const content = json.choices?.[0]?.message?.content ?? '';
-    const out = (raw ? content : content.replace(/\*\*?|#+ /g, '')).trim();
+    const out = (raw ? content : content.replace(/\*\*?|#+ /g, '').replace(/\s*—\s*/g, ', ')).trim();
     return out ? out.slice(0, 1200) : null;
   } catch {
     return null;

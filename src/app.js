@@ -41,7 +41,7 @@ export function configFromEnv(env = process.env) {
 }
 
 const WORKOUT_ID = /^[A-Za-z0-9_-]{12}$/;
-export const PRIVATE_INTENTS = /^(photo|body_|numbers_|onboard_pace|custom_kcal|dashboard|cycle_|plan_cycle)/; // dashboard: the reply holds a private link
+export const PRIVATE_INTENTS = /^(photo|eatlog_today|body_|numbers_|onboard_pace|custom_kcal|dashboard|cycle_|plan_cycle)/; // dashboard: the reply holds a private link
 
 // Quick-reply buttons for the web test, matched to what the coach just asked.
 // label = what the button shows, text = what it sends.
@@ -91,9 +91,10 @@ export function suggestionsFor(intent, state) {
   if (intent === 'onboard_reminders' || (intent === 'onboard_retry' && state?.onboarding === 'reminders')) {
     return [{ label: '1 · Yes please', text: '1' }, { label: '2 · No thanks', text: '2' }];
   }
-  if (intent === 'eatlog' || intent === 'eatlog_undo') {
-    return [{ label: 'Undo', text: 'undo' }, { label: 'My day so far', text: 'summary' }, { label: "Today's meals", text: 'meals' }];
+  if (intent === 'eatlog' || intent === 'eatlog_undo' || intent === 'photo_log') {
+    return [{ label: 'Undo', text: 'undo' }, { label: 'Calories today', text: 'calories today' }, { label: 'My progress page', text: 'dashboard' }];
   }
+  if (intent === 'eatlog_today') return [{ label: 'My progress page', text: 'dashboard' }, { label: "Today's meals", text: 'meals' }];
   if (intent === 'summary' || intent === 'morning' || intent === 'reminders') {
     return [{ label: 'Preview morning ☀️', text: 'morning' }, { label: 'Preview summary 🌙', text: 'summary' }, { label: 'Morning 7:30', text: 'morning 7:30' }, ASK_WORKOUT_CHIPS[0]];
   }
