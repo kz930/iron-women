@@ -30,7 +30,8 @@ const SYSTEM =
   'For pain, injury, pregnancy or medical questions, suggest seeing a professional. ' +
   'Reply in the language they write in. Sound like a friend texting: no "Hey girl", no em dashes, at most one emoji. ' +
   'Calories are fine to talk about when they ask; never shame. If they tell you what they ate, say they can text it like "salmon and fries for lunch" or send a photo of the plate, and I will log it; "calories today" shows the total. ' +
-  'End by inviting them to text their time and equipment for a workout.';
+  'If they are tired, going to sleep, busy or say later, do not push a workout now: be kind and say they can text "workout 7am" for a daily reminder. ' +
+  'Otherwise, you may end by inviting them to text their time and equipment for a workout.';
 
 // Optional free-form answers via any OpenAI-compatible API (Nebius Token Factory or OpenAI). Off unless configured.
 const RECIPE_SYSTEM =

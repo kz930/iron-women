@@ -94,6 +94,7 @@ export function suggestionsFor(intent, state) {
   if (intent === 'eatlog' || intent === 'eatlog_undo' || intent === 'photo_log') {
     return [{ label: 'Undo', text: 'undo' }, { label: 'Calories today', text: 'calories today' }, { label: 'My progress page', text: 'dashboard' }];
   }
+  if (intent === 'later') return [{ label: 'Remind me 7am', text: 'workout 7am' }, { label: 'Remind me 6pm', text: 'workout 6pm' }];
   if (intent === 'eatlog_today') return [{ label: 'My progress page', text: 'dashboard' }, { label: "Today's meals", text: 'meals' }];
   if (intent === 'summary' || intent === 'morning' || intent === 'reminders') {
     return [{ label: 'Preview morning ☀️', text: 'morning' }, { label: 'Preview summary 🌙', text: 'summary' }, { label: 'Morning 7:30', text: 'morning 7:30' }, ASK_WORKOUT_CHIPS[0]];

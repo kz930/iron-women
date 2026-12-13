@@ -1227,6 +1227,18 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       (resume ? `\n\nNow a couple of quick questions so the next ones fit you:\n${SETUP_AGAIN[resume]}` : ''));
   }
 
+  // "I want to sleep", "maybe jog tomorrow", "not now", "晚安": no workout now. Don't push; offer a nudge for later.
+  const later = laterPlan(t);
+  if (later) {
+    state.active = null; delete state.pending;
+    const hasNudge = state.reminders?.on && state.reminders?.workout != null ? fmtClock(state.reminders.workout) : null;
+    const nudge = hasNudge ? `I'll nudge you at ${hasNudge} like usual.` : `Want a nudge? Text "workout 7am" (or any time) and I'll remind you each day.`;
+    const zh = /[一-鿿]/.test(t);
+    if (zh) return out('later', `好的，${later.sleep ? '好好睡一觉 🌙 ' : ''}${later.move ? `明天${later.move === 'run' ? '跑步' : '动一动'}很好。` : '休息也是训练的一部分。'}${hasNudge ? `我会照常在 ${hasNudge} 提醒你。` : '想要提醒的话，发 "workout 7am"（任何时间都行），我每天提醒你。'}`);
+    const moveLine = later.move ? ` ${later.move === 'run' ? 'A jog' : 'Moving'} tomorrow sounds great. When you're ready, text how long you have, like "30 min run".` : ' Rest is part of training.';
+    return out('later', `${later.sleep ? 'Sleep well 🌙' : 'No problem.'}${moveLine}\n${nudge}`);
+  }
+
   if (/\b(skip|skipped|not today|can'?t today)\b/.test(t)) {
     state.active = null;
     return out('skip', 'No problem. Rest is part of training. Text me when you want your next workout.');
@@ -1279,4 +1291,15 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
   }
 
   return out('unknown', HELP);
+}
+
+// Messages that mean "not now": sleep, tired, later, tomorrow. Returns null for real requests like "30 min run".
+const LATER_RE = /\b(sleep|sleepy|go(?:ing)? to (?:bed|sleep)|bed ?time|good ?night|gn|tired|exhausted|not now|later|tomorrow|tmr|tmrw|maybe tomorrow|another time|busy)\b|睡觉|睡了|要睡|晚安|累了|好累|明天|以后|不想动|没空/;
+export function laterPlan(t) {
+  if (!LATER_RE.test(t) || /\d+\s*(min|minute|分钟)/.test(t) || t.split(/\s+/).length > 16) return null;
+  if (/\b(remind|reminder|workout \d|morning \d|summary \d|meals?|grocery|ate|had|eat)\b/.test(t)) return null;
+  const sleep = /\b(sleep|sleepy|bed|good ?night|gn)\b|睡|晚安/.test(t);
+  const run = /\b(jog|jogging|run|running)\b|跑步|慢跑/.test(t);
+  const move = run ? 'run' : /\b(workout|work out|train|gym|walk|yoga|exercise|lift)\b|运动|锻炼|健身/.test(t) ? 'move' : null;
+  return { sleep, move };
 }

@@ -119,3 +119,17 @@ test('period end: sets how long the period lasts, and the phase uses it', () => 
   assert.match(say('cycle').text, /Cycle day 5 \(follicular/);
   assert.match(chat()('my period is over').text, /When did that period start/);
 });
+
+test('sleep / later / tomorrow: no push to work out now', () => {
+  const say = chat();
+  say('skip');
+  for (const t of ['i want to sleep', 'I might want to jog tomorrow', 'not now', 'im tired', '晚安']) {
+    const r = say(t);
+    assert.equal(r.intent, 'later', t);
+    assert.doesNotMatch(r.text, /how much time/i, t);
+  }
+  assert.match(say('I want to sleep. maybe jog tomorrow').text, /Sleep well[\s\S]*jog tomorrow/);
+  say('workout 7am');
+  assert.match(say('gn').text, /nudge you at 7:00 am/);
+  assert.equal(say('30 min run').intent, 'plan'); // a real request still gets a workout
+});
