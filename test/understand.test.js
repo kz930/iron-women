@@ -59,3 +59,22 @@ test('a minute count the model made up is refused', async () => {
   assert.deepEqual(keepHerNumbers({ commands: ['20 min at home legs'] }, '我有20分钟 在家 想练腿'), { commands: ['20 min at home legs'] });
   assert.deepEqual(keepHerNumbers({ commands: ['workout 7am'] }, '明天早上7点提醒我跑步'), { commands: ['workout 7am'] });
 });
+
+test('daily check-ins go out in Chinese for someone who writes Chinese', async () => {
+  const config = { ...configFromEnv({ NEBIUS_API_KEY: 'k', NEBIUS_MODEL_ID: 'm' }), personHashSecret: 'x' };
+  const fetchImpl = async (url, opts) => {
+    const b = JSON.parse(opts.body);
+    const content = /Simplified Chinese/.test(b.messages[0].content) ? '{"messages":["该运动啦 💪"]}' : '{"chat":true}';
+    return { ok: true, json: async () => ({ choices: [{ message: { content } }] }) };
+  };
+  const store = new Store(null);
+  const at = new Date('2026-12-13T18:05:00Z'); // 10:05 Pacific
+  const app = createApp({ config, store, fetchImpl, now: () => at });
+  store.setChat('linq:c1', { lang: 'zh', lastSeen: '2026-12-13', reminders: { on: true, workout: 600, tz: 'America/Los_Angeles' }, days: {} });
+  const sent = await app.runSchedule();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].text, '该运动啦 💪');
+  store.setChat('linq:c2', { lang: 'en', lastSeen: '2026-12-13', reminders: { on: true, workout: 600, tz: 'America/Los_Angeles' }, days: {} });
+  const en = await app.runSchedule();
+  assert.doesNotMatch(en.find((x) => x.key === 'linq:c2').text, /该运动/);
+});

@@ -91,7 +91,7 @@ export function detectLang(text, prev) {
 
 const ZH_SYSTEM = `Translate each text message from a fitness coach into natural Simplified Chinese, the way a friend texts. Keep it short.
 Keep exactly as they are: links, numbers, units like cal, g, min, kg, emoji, line breaks, bullets and numbering.
-Keep in English anything she should text back: UPPERCASE commands (DONE, UNDO, MEALS, STATS, DASHBOARD, SETTINGS, SKIP, STOP) and examples in quotes like "workout 7am" or "30 min run". You may add the Chinese meaning after them in brackets.
+Keep UPPERCASE commands in English (DONE, UNDO, MEALS, STATS, DASHBOARD, SETTINGS, SKIP, STOP, NO WORKOUT REMINDER). Translate example replies in quotes into natural Chinese she could send, like "30 min at home" -> "在家30分钟". Never repeat a phrase in brackets.
 Food and exercise names: translate them, unless already Chinese.
 Reply with JSON only: {"messages":["...", "..."]}, one for each message, same order.`;
 

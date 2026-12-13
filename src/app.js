@@ -364,10 +364,15 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
         if (at == null || r.sent[kind] === date || minutes < at || minutes >= at + 120) continue;
         if (kind === 'workout' && movedToday(state, date).length) { r.sent.workout = date; store.setChat(key, state); continue; } // already trained: stay quiet
         const mealId = crypto.randomBytes(9).toString('base64url');
-        const text = kind === 'morning'
+        let text = kind === 'morning'
           ? morningMessage(state, { now: now(), tz: config.tz, mealId, mealUrl: (id) => `${config.publicBaseUrl}/m/${id}` })
           : kind === 'workout' ? workoutReminderMessage(state, { now: now(), tz: config.tz })
           : summaryMessage(state, { now: now(), tz: config.tz });
+        // She writes Chinese: send the check-in in Chinese (English if the translation fails).
+        if (state.lang === 'zh' && nebius.apiKey && nebius.baseUrl) {
+          const zh = await toChinese({ fetchImpl, baseUrl: config.llmBaseUrl, apiKey: config.llmApiKey, model: config.llmModel, replies: [text] });
+          if (zh) text = zh[0];
+        }
         const snap = state.food?.pageSnapshot;
         if (snap) {
           delete state.food.pageSnapshot;
