@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { handle, newState, GOALS, FOCUS_LABEL, EQUIPMENT_LABEL, morningMessage, summaryMessage, workoutReminderMessage } from './brain.js';
 import { infoFor, demoUrl } from './exercises.js';
+import { EXERCISES_ZH, FOCUS_ZH, EQUIPMENT_ZH, GOAL_ZH } from './exercises-zh.js';
 import { hashPerson, redact } from './privacy.js';
 import { verifyWebhook, normalizeInbound, sendLinqMessage } from './linq.js';
 import { trackUser, askCoach, askRecipe, askEstimate } from './integrations.js';
@@ -231,11 +232,11 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
 
   // Everyday sentences ("it's dessert, not a meal", "我要睡了 明天跑步"): the model on Nebius picks the bot's
   // command(s), then the tested rules carry them out. Short exact commands and setup answers go straight to the rules.
-  async function reply(chatKey, text) {
+  async function reply(chatKey, text, { keepLang = false } = {}) {
     const out = await replyEnglish(chatKey, text);
     // Reply in her language: remembered per chat, so "DONE" after Chinese messages still gets Chinese.
     const state = store.getChat(chatKey);
-    const lang = detectLang(text, state?.lang);
+    const lang = keepLang ? (state?.lang ?? 'en') : detectLang(text, state?.lang); // page buttons say nothing about her language
     if (state && state.lang !== lang) { state.lang = lang; store.setChat(chatKey, state); }
     if (lang === 'zh' && nebius.apiKey && nebius.baseUrl && out.replies?.length) {
       const zh = await toChinese({ fetchImpl, baseUrl: config.llmBaseUrl, apiKey: config.llmApiKey, model: config.llmModel, replies: out.replies });
@@ -521,11 +522,14 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     const rec = WORKOUT_ID.test(id) ? store.getWorkout(id) : null;
     if (!rec) return null;
     const w = rec.workout;
+    const zh = store.getChat(rec.chatKey)?.lang === 'zh';
     return {
-      title: `${w.minutes}-min ${FOCUS_LABEL[w.focus]} workout`,
-      equipment: EQUIPMENT_LABEL[w.equipment],
+      lang: zh ? 'zh' : 'en',
+      title: zh ? `${w.minutes}分钟${FOCUS_ZH[w.focus] ?? ''}训练` : `${w.minutes}-min ${FOCUS_LABEL[w.focus]} workout`,
+      equipment: zh ? EQUIPMENT_ZH[w.equipment] : EQUIPMENT_LABEL[w.equipment],
       level: w.level,
-      goal: w.goal ? GOALS[w.goal].label : null,
+      goalKey: w.goal ?? null,
+      goal: w.goal ? (zh ? GOAL_ZH[w.goal] : GOALS[w.goal].label) : null,
       restTip: (GOALS[w.goal] ?? GOALS.health).rest,
       restSec: w.restSec ?? 50,
       circuit: w.goal === 'fat_loss', // one set of each move in a row, then repeat
@@ -533,15 +537,17 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       exercises: w.exercises.map((e) => {
         const m = e.dose.match(/^(\d+) × (\d+)(s?)$/); // "3 × 12" or "3 × 40s"
         const info = infoFor(e.name);
+        const cn = zh ? EXERCISES_ZH[e.name] : null;
         return {
-          name: e.name,
+          name: cn?.name ?? e.name,
           dose: e.dose,
           sets: m ? Number(m[1]) : 1,
           holdSec: m && m[3] ? Number(m[2]) : null,
-          muscles: info?.muscles ?? null,
-          steps: info?.steps ?? [],
-          mistake: info?.mistake ?? null,
-          demo: demoUrl(e.name),
+          eachSide: /\(each|\(每/.test(e.name),
+          muscles: cn?.muscles ?? info?.muscles ?? null,
+          steps: cn?.steps ?? info?.steps ?? [],
+          mistake: cn?.mistake ?? info?.mistake ?? null,
+          demo: cn ? 'https://www.youtube.com/results?search_query=' + encodeURIComponent(`${cn.name.replace(/（.*）$/, '')} 动作教学`) : demoUrl(e.name),
         };
       }),
     };
@@ -551,13 +557,14 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
   async function finishWorkout(id, body) {
     const rec = WORKOUT_ID.test(id) ? store.getWorkout(id) : null;
     if (!rec) return { status: 404, body: { error: 'not_found' } };
-    if (rec.status === 'done') return { status: 200, body: { ok: true, already: true, message: 'Already logged 💪' } };
     const state = store.getChat(rec.chatKey);
+    const zh = state?.lang === 'zh';
+    if (rec.status === 'done') return { status: 200, body: { ok: true, already: true, message: zh ? '已经记录过了 💪' : 'Already logged 💪' } };
     if (state?.active?.id !== id) {
-      return { status: 409, body: { error: 'replaced', message: 'This workout was replaced by a newer one. Open the latest link from the coach.' } };
+      return { status: 409, body: { error: 'replaced', message: zh ? '这个训练已被新的替换。请打开教练发来的最新链接。' : 'This workout was replaced by a newer one. Open the latest link from the coach.' } };
     }
     const feedback = { easy: ' too easy', hard: ' too hard' }[body?.feedback] ?? '';
-    const { replies } = await reply(rec.chatKey, `done${feedback}`);
+    const { replies } = await reply(rec.chatKey, `done${feedback}`, { keepLang: true });
     store.saveWorkout(id, { ...rec, status: 'done' });
     return { status: 200, body: { ok: true, message: replies[0] } };
   }

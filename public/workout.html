@@ -107,11 +107,11 @@
     <div class="chips" id="chips"></div>
   </header>
   <div class="body">
-    <div class="section-title">Today's moves</div>
+    <div class="section-title" data-t="todayMoves">Today's moves</div>
     <div class="plan" id="plan"></div>
     <div class="note" id="howNote"></div>
-    <div class="note"><b>Warm up first (3 min):</b> march in place, arm circles and a few easy squats.</div>
-    <p class="foot">A fitness guide, not medical advice. Stop if anything hurts.</p>
+    <div class="note" data-t="warmup"><b>Warm up first (3 min):</b> march in place, arm circles and a few easy squats.</div>
+    <p class="foot" data-t="foot">A fitness guide, not medical advice. Stop if anything hurts.</p>
   </div>
   <div class="dock"><div class="dock-inner"><button class="btn btn-brand" id="startBtn">Start workout</button></div></div>
 </div>
@@ -132,11 +132,11 @@
       <div class="unit" id="targetUnit"></div>
       <div class="set-dots" id="setDots"></div>
     </div>
-    <details id="howTo"><summary>How to do it</summary><ol id="steps"></ol><div class="avoid" id="avoid"></div><a class="demo" id="demo" target="_blank" rel="noopener">▶ Watch a demo video</a></details>
+    <details id="howTo"><summary data-t="howTo">How to do it</summary><ol id="steps"></ol><div class="avoid" id="avoid"></div><a class="demo" id="demo" target="_blank" rel="noopener" data-t="demo">▶ Watch a demo video</a></details>
   </div>
   <div class="dock"><div class="dock-inner">
-    <button class="btn btn-ghost" id="skipMoveBtn">Skip move</button>
-    <button class="btn btn-primary" id="actionBtn">▶ Start</button>
+    <button class="btn btn-ghost" id="skipMoveBtn" data-t="skip">Skip move</button>
+    <button class="btn btn-primary" id="actionBtn" data-t="start">▶ Start</button>
   </div></div>
 </div>
 
@@ -163,19 +163,19 @@
 <div class="screen hidden" id="finish">
   <div class="finish">
     <div class="emoji">🎉</div>
-    <h2>Workout complete!</h2>
+    <h2 data-t="complete">Workout complete!</h2>
     <p class="next" id="finishSummary"></p>
     <div class="feel" id="feel">
-      <div class="section-title" style="margin-top:18px">How did it feel?</div>
-      <button class="btn btn-ghost" data-fb="easy">😌 Too easy</button>
-      <button class="btn btn-brand" data-fb="right">💪 Just right</button>
-      <button class="btn btn-ghost" data-fb="hard">🥵 Too hard</button>
+      <div class="section-title" style="margin-top:18px" data-t="feel">How did it feel?</div>
+      <button class="btn btn-ghost" data-fb="easy" data-t="easy">😌 Too easy</button>
+      <button class="btn btn-brand" data-fb="right" data-t="right">💪 Just right</button>
+      <button class="btn btn-ghost" data-fb="hard" data-t="hard">🥵 Too hard</button>
     </div>
     <div class="result hidden" id="result"></div>
   </div>
 </div>
 
-<div class="empty hidden" id="empty">This workout link is not valid or has expired.<br>Text the coach for a new one.</div>
+<div class="empty hidden" id="empty" data-t="empty">This workout link is not valid or has expired.<br>Text the coach for a new one.</div>
 
 <style>
   .count .unit { font-size: 1rem; font-weight: 600; color: var(--muted); letter-spacing: 0; margin-top: 2px; text-align: center; }
@@ -191,10 +191,65 @@ const fmt = (sec) => Math.floor(sec / 60) + ':' + String(Math.max(sec, 0) % 60).
 const storeKey = 'iw-player-' + id;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 
+// ---------- Words: English, or Chinese for people who text the coach in Chinese.
+const TEXT = {
+  en: {
+    todayMoves: "Today's moves", warmup: '<b>Warm up first (3 min):</b> march in place, arm circles and a few easy squats.',
+    foot: 'A fitness guide, not medical advice. Stop if anything hurts.', howTo: 'How to do it', demo: '▶ Watch a demo video',
+    skip: 'Skip move', start: '▶ Start', complete: 'Workout complete!', feel: 'How did it feel?',
+    easy: '😌 Too easy', right: '💪 Just right', hard: '🥵 Too hard',
+    empty: 'This workout link is not valid or has expired.<br>Text the coach for a new one.',
+    secs: (n) => `${n} seconds`, times: (n) => `${n} times`, rounds: (sets, amt) => `${sets} rounds × ${amt}`,
+    level: (n) => `Level ${n}/5`,
+    howCircuit: (r) => `<b>How it works:</b> a circuit. Do one round of each move in a row, then start again from the top. The voice coach counts for you, and you rest ${r} seconds between moves.`,
+    howSets: (r) => `<b>How it works:</b> press start and follow along. The voice coach counts each time for you, then you rest ${r} seconds before the next round.`,
+    cont: 'Continue workout', startW: 'Start workout',
+    kicker: (m, M, r, R) => `Move ${m} of ${M} · Round ${r} of ${R}`, works: 'Works: ',
+    unitSecs: 'seconds', unitTimes: 'times', unitEach: 'times (each side)', avoid: 'Avoid: ',
+    ready: "I'm ready", pause: 'Pause', resume: 'Resume', more: '+15 sec rest', finished: 'I finished',
+    of: (n) => `of ${n} times`, rest: 'rest', hold: 'hold', restLabel: 'Rest',
+    roundOf: (r, R) => `Round ${r} of ${R}`, holdNote: 'Hold steady and keep breathing.', repNote: 'Follow the voice: one count each time.',
+    next: 'Next: ', summary: (n) => `${n} moves done. Nice work!`, logged: 'Logged ✅', cantLog: 'Could not log this workout.',
+    offline: 'Could not reach the coach. Try again, or reply DONE in iMessage.',
+    sayTen: '10 seconds', sayMore: '15 more seconds', sayHold: (n) => `Hold for ${n} seconds. Go!`, sayReps: (n) => `${n} times. Go!`,
+    sayDone: 'Workout complete. Great job!', sayRest: (name, amt) => `Rest. Next: ${name.replace(/\(.*\)/, '')}, ${amt}.`, sayGo: "Let's go!",
+    voice: 'en-US',
+  },
+  zh: {
+    todayMoves: '今天的动作', warmup: '<b>先热身（3分钟）：</b>原地踏步、手臂绕圈，再做几个轻松的深蹲。',
+    foot: '这是健身指导，不是医疗建议。哪里痛就停下来。', howTo: '动作要领', demo: '▶ 看示范视频',
+    skip: '跳过这个动作', start: '▶ 开始', complete: '训练完成！', feel: '感觉怎么样？',
+    easy: '😌 太轻松', right: '💪 刚刚好', hard: '🥵 太难了',
+    empty: '这个训练链接无效或已过期。<br>给教练发消息获取新的链接。',
+    secs: (n) => `${n}秒`, times: (n) => `${n}次`, rounds: (sets, amt) => `${sets}组 × ${amt}`,
+    level: (n) => `难度 ${n}/5`,
+    howCircuit: (r) => `<b>怎么练：</b>循环训练。每个动作做一组，按顺序做完，再从第一个开始。语音会帮你数数，动作之间休息${r}秒。`,
+    howSets: (r) => `<b>怎么练：</b>点开始，跟着做就行。语音会帮你数每一次，每组之后休息${r}秒。`,
+    cont: '继续训练', startW: '开始训练',
+    kicker: (m, M, r, R) => `第${m}/${M}个动作 · 第${r}/${R}组`, works: '锻炼：',
+    unitSecs: '秒', unitTimes: '次', unitEach: '次（每边）', avoid: '注意：',
+    ready: '我准备好了', pause: '暂停', resume: '继续', more: '再休息15秒', finished: '我做完了',
+    of: (n) => `共${n}次`, rest: '休息', hold: '保持', restLabel: '休息',
+    roundOf: (r, R) => `第${r}/${R}组`, holdNote: '保持稳定，持续呼吸。', repNote: '跟着语音做：数一下做一次。',
+    next: '下一个：', summary: (n) => `完成了${n}个动作，做得好！`, logged: '已记录 ✅', cantLog: '没能记录这次训练。',
+    offline: '连不上教练。再试一次，或者在 iMessage 里回复 DONE。',
+    sayTen: '还有10秒', sayMore: '再休息15秒', sayHold: (n) => `保持${n}秒，开始！`, sayReps: (n) => `${n}次，开始！`,
+    sayDone: '训练完成，太棒了！', sayRest: (name, amt) => `休息一下。下一个：${name.replace(/（.*）/, '')}，${amt}。`, sayGo: '开始吧！',
+    voice: 'zh-CN',
+  },
+};
+let T = TEXT[/^zh/i.test(navigator.language) ? 'zh' : 'en'];
+function useLang(lang) {
+  T = TEXT[lang] ?? TEXT.en;
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  if (lang === 'zh') document.title = '你的训练 · Iron Women';
+  document.querySelectorAll('[data-t]').forEach((el) => { el.innerHTML = T[el.dataset.t]; });
+}
+
 let data, queue = [], pos = 0;
 const timesOf = (e) => Number(String(e.dose).split('× ')[1]);       // "3 × 12" -> 12
-const amountText = (e) => e.holdSec ? `${e.holdSec} seconds` : `${timesOf(e)} times`;
-const roundsText = (e) => `${e.sets} rounds × ${amountText(e)}`;
+const amountText = (e) => e.holdSec ? T.secs(e.holdSec) : T.times(timesOf(e));
+const roundsText = (e) => T.rounds(e.sets, amountText(e));
 
 // ---------- Voice coach (like Keep's counting voice). Starts after the first tap, as browsers require.
 let voiceOn = localStorage.getItem('iw-voice') !== 'off';
@@ -202,7 +257,7 @@ function say(text) {
   if (!voiceOn || !('speechSynthesis' in window)) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'en-US'; u.rate = 1.05;
+  u.lang = T.voice; u.rate = 1.05;
   speechSynthesis.speak(u);
 }
 function paintVoice() { $('soundBtn').textContent = voiceOn ? '🔊' : '🔇'; $('soundBtn').classList.toggle('off', !voiceOn); }
@@ -222,7 +277,7 @@ const save = () => localStorage.setItem(storeKey, String(pos));
 function renderOverview() {
   $('title').textContent = data.title;
   $('chips').innerHTML = '';
-  [data.goal && '🎯 ' + data.goal, data.equipment, 'Level ' + data.level + '/5'].filter(Boolean)
+  [data.goal && '🎯 ' + data.goal, data.equipment, T.level(data.level)].filter(Boolean)
     .forEach((t) => { const c = document.createElement('span'); c.className = 'chip'; c.textContent = t; $('chips').appendChild(c); });
   $('plan').innerHTML = '';
   data.exercises.forEach((e, i) => {
@@ -233,10 +288,8 @@ function renderOverview() {
     row.querySelector('.dose').textContent = roundsText(e);
     $('plan').appendChild(row);
   });
-  $('howNote').innerHTML = data.circuit
-    ? `<b>How it works:</b> a circuit. Do one round of each move in a row, then start again from the top. The voice coach counts for you, and you rest ${data.restSec} seconds between moves.`
-    : `<b>How it works:</b> press start and follow along. The voice coach counts each time for you, then you rest ${data.restSec} seconds before the next round.`;
-  $('startBtn').textContent = pos > 0 && pos < queue.length ? 'Continue workout' : 'Start workout';
+  $('howNote').innerHTML = data.circuit ? T.howCircuit(data.restSec) : T.howSets(data.restSec);
+  $('startBtn').textContent = pos > 0 && pos < queue.length ? T.cont : T.startW;
   show('overview');
 }
 function totalMinutes() {
@@ -248,15 +301,15 @@ function renderPlayer() {
   const { i, s } = queue[pos];
   const e = data.exercises[i];
   $('segments').innerHTML = queue.map((_, k) => `<span class="${k < pos ? 'done' : k === pos ? 'now' : ''}"></span>`).join('');
-  $('kicker').textContent = `Move ${i + 1} of ${data.exercises.length} · Round ${s + 1} of ${e.sets}`;
+  $('kicker').textContent = T.kicker(i + 1, data.exercises.length, s + 1, e.sets);
   $('moveName').textContent = e.name;
-  $('moveMuscles').textContent = e.muscles ? 'Works: ' + e.muscles : '';
+  $('moveMuscles').textContent = e.muscles ? T.works + e.muscles : '';
   $('targetBig').textContent = e.holdSec || timesOf(e);
-  $('targetUnit').textContent = e.holdSec ? 'seconds' : (e.name.includes('each') ? 'times (each side)' : 'times');
+  $('targetUnit').textContent = e.holdSec ? T.unitSecs : (e.eachSide || e.name.includes('each') ? T.unitEach : T.unitTimes);
   $('setDots').innerHTML = Array.from({ length: e.sets }, (_, k) => `<span class="${k < s ? 'done' : k === s ? 'now' : ''}"></span>`).join('');
   $('steps').innerHTML = '';
   e.steps.forEach((t) => { const li = document.createElement('li'); li.textContent = t; $('steps').appendChild(li); });
-  $('avoid').textContent = e.mistake ? 'Avoid: ' + e.mistake : '';
+  $('avoid').textContent = e.mistake ? T.avoid + e.mistake : '';
   $('avoid').classList.toggle('hidden', !e.mistake);
   $('demo').href = e.demo;
   $('howTo').open = s === 0;
@@ -268,7 +321,7 @@ function renderPlayer() {
 // ---------- Screen 3: follow along (reps, hold or rest)
 let tick = null, elapsed = 0, total = 0, mode = null, onDone = null, paused = false;
 const CIRC = 2 * Math.PI * 108;
-const pace = () => (data.goal === 'Get stronger' ? 4 : 3); // seconds per time; slower for strength
+const pace = () => (data.goalKey === 'strength' || data.goal === 'Get stronger' ? 4 : 3); // seconds per time; slower for strength
 
 function run(m, seconds, done) {
   clearInterval(tick);
@@ -276,8 +329,8 @@ function run(m, seconds, done) {
   $('ring').classList.toggle('hold', m !== 'rest');
   $('ringBar').style.strokeDasharray = CIRC;
   // Rest: "I'm ready" (end rest now) + "+15 seconds rest". Moving: "Pause" + "I finished".
-  $('pauseBtn').textContent = m === 'rest' ? "I'm ready" : 'Pause';
-  $('timerMainBtn').textContent = m === 'rest' ? '+15 sec rest' : 'I finished';
+  $('pauseBtn').textContent = m === 'rest' ? T.ready : T.pause;
+  $('timerMainBtn').textContent = m === 'rest' ? T.more : T.finished;
   // During rest, "I'm ready" is the main (dark) button.
   $('pauseBtn').className = 'btn ' + (m === 'rest' ? 'btn-primary' : 'btn-ghost');
   $('timerMainBtn').className = 'btn ' + (m === 'rest' ? 'btn-ghost' : 'btn-primary');
@@ -290,7 +343,7 @@ function step() {
   elapsed += 1;
   const left = total - elapsed;
   if (mode === 'reps' && elapsed % pace() === 0) say(String(elapsed / pace()));
-  if (mode !== 'reps' && left === 10 && total > 15) say('10 seconds');
+  if (mode !== 'reps' && left === 10 && total > 15) say(T.sayTen);
   if (mode !== 'reps' && left > 0 && left <= 3) say(String(left));
   paint();
   if (left <= 0) finishStep(false);
@@ -302,10 +355,10 @@ function paint() {
   if (mode === 'reps') {
     const e = data.exercises[queue[pos].i];
     $('timerCount').textContent = Math.min(Math.floor(elapsed / pace()), timesOf(e));
-    $('timerUnit').textContent = `of ${timesOf(e)} times`;
+    $('timerUnit').textContent = T.of(timesOf(e));
   } else {
     $('timerCount').textContent = fmt(left);
-    $('timerUnit').textContent = mode === 'rest' ? 'rest' : 'hold';
+    $('timerUnit').textContent = mode === 'rest' ? T.rest : T.hold;
   }
 }
 function finishStep(early) {
@@ -316,11 +369,11 @@ function finishStep(early) {
 $('pauseBtn').onclick = () => {
   if (mode === 'rest') { speechSynthesis?.cancel(); return finishStep(true); } // I'm ready
   paused = !paused;
-  $('pauseBtn').textContent = paused ? 'Resume' : 'Pause';
+  $('pauseBtn').textContent = paused ? T.resume : T.pause;
   if (paused) speechSynthesis?.cancel();
 };
 $('timerMainBtn').onclick = () => {
-  if (mode === 'rest') { total += 15; paint(); say('15 more seconds'); }
+  if (mode === 'rest') { total += 15; paint(); say(T.sayMore); }
   else finishStep(true); // finished early
 };
 function beep() {
@@ -330,19 +383,19 @@ function beep() {
 
 function startMove() {
   const { i, s } = queue[pos], e = data.exercises[i];
-  $('timerLabel').textContent = `${e.name} · Round ${s + 1} of ${e.sets}`;
-  $('timerNext').textContent = e.holdSec ? 'Hold steady and keep breathing.' : 'Follow the voice: one count each time.';
-  if (e.holdSec) { say(`Hold for ${e.holdSec} seconds. Go!`); run('hold', e.holdSec, completeRound); }
-  else { say(`${timesOf(e)} times. Go!`); run('reps', timesOf(e) * pace(), completeRound); }
+  $('timerLabel').textContent = `${e.name} · ${T.roundOf(s + 1, e.sets)}`;
+  $('timerNext').textContent = e.holdSec ? T.holdNote : T.repNote;
+  if (e.holdSec) { say(T.sayHold(e.holdSec)); run('hold', e.holdSec, completeRound); }
+  else { say(T.sayReps(timesOf(e))); run('reps', timesOf(e) * pace(), completeRound); }
 }
 
 function completeRound() {
   pos += 1; save();
-  if (pos >= queue.length) { say('Workout complete. Great job!'); return renderFinish(); }
+  if (pos >= queue.length) { say(T.sayDone); return renderFinish(); }
   const n = queue[pos], e = data.exercises[n.i];
-  $('timerLabel').textContent = 'Rest';
-  $('timerNext').innerHTML = `Next: <b>${esc(e.name)}</b><br>Round ${n.s + 1} of ${e.sets} · ${esc(amountText(e))}`;
-  say(`Rest. Next: ${e.name.replace(/\(.*\)/, '')}, ${amountText(e)}.`);
+  $('timerLabel').textContent = T.restLabel;
+  $('timerNext').innerHTML = `${T.next}<b>${esc(e.name)}</b><br>${T.roundOf(n.s + 1, e.sets)} · ${esc(amountText(e))}`;
+  say(T.sayRest(e.name, amountText(e)));
   // After resting: the same move continues by itself; a new move shows its how-to first.
   run('rest', data.restSec, () => (n.s > 0 && !data.circuit ? startMove() : renderPlayer()));
 }
@@ -355,14 +408,14 @@ $('skipMoveBtn').onclick = () => {
   save();
   pos >= queue.length ? renderFinish() : renderPlayer();
 };
-$('startBtn').onclick = () => { if (pos >= queue.length) pos = 0; say("Let's go!"); renderPlayer(); };
+$('startBtn').onclick = () => { if (pos >= queue.length) pos = 0; say(T.sayGo); renderPlayer(); };
 $('backBtn').onclick = () => { clearInterval(tick); speechSynthesis?.cancel(); renderOverview(); };
 
 // ---------- Screen 4: finish
 function renderFinish() {
   clearInterval(tick);
-  $('finishSummary').textContent = `${data.exercises.length} moves done. Nice work!`;
-  if (data.status === 'done') showResult('Logged ✅');
+  $('finishSummary').textContent = T.summary(data.exercises.length);
+  if (data.status === 'done') showResult(T.logged);
   show('finish');
 }
 function showResult(text) {
@@ -373,21 +426,21 @@ document.querySelectorAll('#feel button').forEach((b) => b.onclick = async () =>
   try {
     const res = await fetch(`/api/w/${encodeURIComponent(id)}/done`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ feedback: b.dataset.fb }) });
     const body = await res.json();
-    showResult(body.message || (res.ok ? 'Logged ✅' : 'Could not log this workout.'));
-  } catch { alert('Could not reach the coach. Try again, or reply DONE in iMessage.'); }
+    showResult(body.message || (res.ok ? T.logged : T.cantLog));
+  } catch { alert(T.offline); }
 });
 
 fetch(`/api/w/${encodeURIComponent(id)}`)
   .then((r) => r.ok ? r.json() : Promise.reject())
   .then((d) => {
-    data = d; queue = buildQueue();
+    data = d; useLang(d.lang === 'zh' ? 'zh' : 'en'); queue = buildQueue();
     pos = Math.min(Number(localStorage.getItem(storeKey) || 0), queue.length);
     // Coming back mid-workout (e.g. after a demo video): go straight back to the move you were on.
     if (data.status === 'done') renderFinish();
     else if (pos > 0 && pos < queue.length) renderPlayer();
     else renderOverview();
   })
-  .catch(() => show('empty'));
+  .catch(() => { useLang(/^zh/i.test(navigator.language) ? 'zh' : 'en'); show('empty'); });
 </script>
 </body>
 </html>
