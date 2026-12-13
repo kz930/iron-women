@@ -1,14 +1,15 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { handle, GOALS, FOCUS_LABEL, EQUIPMENT_LABEL, morningMessage, summaryMessage } from './brain.js';
+import { handle, newState, GOALS, FOCUS_LABEL, EQUIPMENT_LABEL, morningMessage, summaryMessage, workoutReminderMessage } from './brain.js';
 import { infoFor, demoUrl } from './exercises.js';
 import { hashPerson, redact } from './privacy.js';
 import { verifyWebhook, normalizeInbound, sendLinqMessage } from './linq.js';
 import { trackUser, askCoach, askRecipe, askEstimate } from './integrations.js';
 import { logItems, localTime } from './daily.js';
-import { guessMeal } from './moves.js';
+import { guessMeal, movedToday } from './moves.js';
 import { fridgeIdeas, formatIdeas } from './fridge.js';
 import { badgeText } from './nebius.js';
+import { analyzeFoodPhoto, downloadPhoto, parseDataUrl, photoReplyLines, mealName, DEFAULT_VISION_MODEL } from './vision.js';
 import { parseDiet } from './food.js';
 import { describeAvoid, recipeDetail, groceryData, GOAL_FOOD_TIP, MEALS } from './food.js';
 
@@ -17,6 +18,7 @@ export function configFromEnv(env = process.env) {
     port: Number(env.PORT ?? 3000),
     tz: env.COACH_TZ ?? 'America/Los_Angeles',
     linqToken: env.LINQ_API_TOKEN ?? '',
+    visionModel: env.NEBIUS_VISION_MODEL || DEFAULT_VISION_MODEL,
     linqBaseUrl: env.LINQ_API_BASE_URL ?? 'https://api.linqapp.com/api/partner/v3',
     linqWebhookSecret: env.LINQ_WEBHOOK_SECRET ?? '',
     linqNumber: env.LINQ_PHONE_NUMBER ?? '',
@@ -39,7 +41,7 @@ export function configFromEnv(env = process.env) {
 }
 
 const WORKOUT_ID = /^[A-Za-z0-9_-]{12}$/;
-export const PRIVATE_INTENTS = /^(body_|numbers_|onboard_pace|custom_kcal|dashboard|cycle_|plan_cycle)/; // dashboard: the reply holds a private link
+export const PRIVATE_INTENTS = /^(photo|body_|numbers_|onboard_pace|custom_kcal|dashboard|cycle_|plan_cycle)/; // dashboard: the reply holds a private link
 
 // Quick-reply buttons for the web test, matched to what the coach just asked.
 // label = what the button shows, text = what it sends.
@@ -203,6 +205,27 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
   }
 
 
+  // A food photo: the vision model estimates the plate, then it is logged as one meal (UNDO removes it).
+  // The photo stays in memory for this one call. It is never saved, logged or shown in the live feed.
+  async function photoReply(chatKey, photo, caption = '') {
+    const fallback = (why) => ({ intent: 'photo', replies: [why + ' Tell me in words instead, like "2 eggs, toast and a latte for breakfast".'] });
+    if (!photo) return fallback("📷 I couldn't open that photo.");
+    if (!config.llmApiKey || !config.llmBaseUrl) return fallback("📷 I can't look at photos right now.");
+    const res = await analyzeFoodPhoto({ fetchImpl, apiKey: config.llmApiKey, baseUrl: config.llmBaseUrl, model: config.visionModel, photo, caption });
+    if (res.telemetry) log(`nebius vision ok=${res.ok} ${badgeText(res.telemetry)}${res.error ? ` error=${res.error}` : ''}`);
+    if (!res.ok) return fallback("📷 I couldn't read that photo just now.");
+    if (res.notFood) return fallback("📷 I don't see any food in that photo.");
+    const state = store.getChat(chatKey) ?? newState();
+    const { date, minutes } = localTime(now(), state.reminders?.tz ?? config.tz);
+    const meal = guessMeal(String(caption).toLowerCase()) ?? (minutes < 630 ? 'breakfast' : minutes < 900 ? 'lunch' : minutes < 1020 ? 'snack' : 'dinner');
+    const { lines, totals } = photoReplyLines(res.items, res.tip);
+    const hide = state.profile?.hideNumbers;
+    const shown = hide ? ["📸 Here's what I see:", ...res.items.map((i) => `• ${i.name}${i.portion ? ` (${i.portion})` : ''}`)] : lines;
+    const logged = logItems(state, [{ name: mealName(res.items), kcal: totals.kcal, protein: totals.protein, qty: 1 }], { date, source: 'photo', meal });
+    store.setChat(chatKey, state);
+    return { intent: 'photo_log', replies: [[...shown, '', logged, hide ? '' : `Saved as ${meal} 🍽️ If I got it wrong, tell me what it was.`].filter((x, i, a) => x !== '' || i < a.length - 1).join('\n')], nebius: { source: 'live', telemetry: res.telemetry } };
+  }
+
   async function reply(chatKey, text) {
     const workoutId = crypto.randomBytes(9).toString('base64url');
     const result = handle(store.getChat(chatKey), text, {
@@ -282,12 +305,14 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       const daysQuiet = state.lastSeen ? (Date.parse(date) - Date.parse(state.lastSeen)) / 86400000 : 99;
       if (daysQuiet > 7) continue;
       r.sent ??= {};
-      for (const kind of ['morning', 'evening']) {
+      for (const kind of ['morning', 'workout', 'evening']) {
         const at = r[kind];
         if (at == null || r.sent[kind] === date || minutes < at || minutes >= at + 120) continue;
+        if (kind === 'workout' && movedToday(state, date).length) { r.sent.workout = date; store.setChat(key, state); continue; } // already trained: stay quiet
         const mealId = crypto.randomBytes(9).toString('base64url');
         const text = kind === 'morning'
           ? morningMessage(state, { now: now(), tz: config.tz, mealId, mealUrl: (id) => `${config.publicBaseUrl}/m/${id}` })
+          : kind === 'workout' ? workoutReminderMessage(state, { now: now(), tz: config.tz })
           : summaryMessage(state, { now: now(), tz: config.tz });
         const snap = state.food?.pageSnapshot;
         if (snap) {
@@ -311,7 +336,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
           log(`check-in send failed: ${err.message}`);
         }
         const person = state.person ?? hashPerson(chatId, config.personHashSecret);
-        store.addTurn({ at: now().toISOString(), person, role: 'coach', text: kind === 'morning' ? redact(text) : '[private: daily summary]' });
+        store.addTurn({ at: now().toISOString(), person, role: 'coach', text: kind === 'morning' ? redact(text) : kind === 'workout' ? '💪 Workout time! (daily reminder)' : '[private: daily summary]' });
         log(`check-in ${kind} ${person} delivery=${delivery}`);
         sent.push({ key, kind, text, delivery });
       }
@@ -328,7 +353,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     try { event = JSON.parse(rawBody.toString('utf8')); } catch { return { status: 400, body: { error: 'bad_json' } }; }
     if (event.event_type !== 'message.received') return { status: 200, body: { ignored: 'event_type' } };
     const m = normalizeInbound(event);
-    if (m.isFromMe || m.isGroup || !m.chatId || !m.sender || !m.text) return { status: 200, body: { ignored: 'not_direct_text' } };
+    if (m.isFromMe || m.isGroup || !m.chatId || !m.sender || (!m.text && !m.media?.length)) return { status: 200, body: { ignored: 'not_direct_text' } };
     const dedupeId = m.eventId ?? `msg:${m.messageId}`;
     if (!store.markSeen(dedupeId) || (m.messageId && m.eventId && !store.markSeen(`msg:${m.messageId}`))) {
       return { status: 200, body: { duplicate: true } };
@@ -341,15 +366,18 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     const person = hashPerson(m.sender, config.personHashSecret);
     // Tracking runs on its own; its failure never blocks the reply.
     const tracking = trackUser({ fetchImpl, url: config.msIngestUrl, key: config.msIngestKey, projectId: config.msProjectId, sender: m.sender });
-    const { intent, replies } = await reply(`linq:${m.chatId}`, m.text);
+    const photoPart = m.media?.find((x) => /^image\//.test(x.mime ?? 'image/'));
+    const { intent, replies } = photoPart
+      ? await photoReply(`linq:${m.chatId}`, await downloadPhoto({ fetchImpl, url: photoPart.url, token: config.linqToken }), m.text)
+      : await reply(`linq:${m.chatId}`, m.text || '[photo]');
     const st = store.getChat(`linq:${m.chatId}`);
     if (st && st.person !== person) { st.person = person; store.setChat(`linq:${m.chatId}`, st); } // same anonymous id for check-ins
     // Height, weight, age and calorie targets never appear in the public live feed.
     const isPrivate = PRIVATE_INTENTS.test(intent);
-    store.addTurn({ at: now().toISOString(), person, role: 'user', text: isPrivate ? `[private: ${/^(cycle_|plan_cycle)/.test(intent) ? 'cycle' : /^dashboard/.test(intent) ? 'link' : 'body info'}]` : redact(m.text) });
+    store.addTurn({ at: now().toISOString(), person, role: 'user', text: isPrivate ? `[private: ${/^photo/.test(intent) ? 'food photo' : /^(cycle_|plan_cycle)/.test(intent) ? 'cycle' : /^dashboard/.test(intent) ? 'link' : 'body info'}]` : redact(m.text) });
     let delivery = 'dry_run';
     for (const [i, text] of replies.entries()) {
-      store.addTurn({ at: now().toISOString(), person, role: 'coach', text: isPrivate ? `[private: ${/^(cycle_|plan_cycle)/.test(intent) ? 'cycle' : /^dashboard/.test(intent) ? 'link' : 'calorie target'}]` : redact(text) });
+      store.addTurn({ at: now().toISOString(), person, role: 'coach', text: isPrivate ? `[private: ${/^photo/.test(intent) ? 'food estimate' : /^(cycle_|plan_cycle)/.test(intent) ? 'cycle' : /^dashboard/.test(intent) ? 'link' : 'calorie target'}]` : redact(text) });
       if (config.repliesEnabled && config.linqToken) {
         await sendLinqMessage({
           fetchImpl, baseUrl: config.linqBaseUrl, token: config.linqToken, chatId: m.chatId, text,
@@ -363,9 +391,16 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     return { intent, replies, delivery, tracked };
   }
 
-  async function brain(body) {
+  async function brain(body, ip = 'local') {
     const text = String(body?.text ?? '').slice(0, 500);
     const session = /^[a-z0-9-]{1,40}$/i.test(body?.session ?? '') ? body.session : 'judge';
+    if (body?.image != null) {
+      if (limited(ip)) return { status: 429, body: { error: 'slow_down' } };
+      const photo = parseDataUrl(body.image);
+      if (!photo) return { status: 400, body: { error: 'bad_image' } };
+      const { intent, replies, nebius: ai } = await photoReply(`web:${session}`, photo, text);
+      return { status: 200, body: { intent, replies, suggestions: suggestionsFor(intent, store.getChat(`web:${session}`)), nebius: ai ?? null, simulated: true, note: 'Web test only. The photo was not saved.' } };
+    }
     if (!text.trim()) return { status: 400, body: { error: 'text_required' } };
     const { intent, replies, nebius: ai } = await reply(`web:${session}`, text);
     const suggestions = suggestionsFor(intent, store.getChat(`web:${session}`));
@@ -482,7 +517,11 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     return page
       .replace('{{MS_TRACKER}}', tracker)
       .replaceAll('{{SMS_HREF}}', smsHref)
-      .replaceAll('{{NUMBER_NOTE}}', number ? `Or text START to <strong>${prettyNumber(number)}</strong> from your iPhone.` : 'Demo number shown. The live Linq number is not set yet.');
+      .replaceAll('{{NUMBER_NOTE}}', number
+        ? `<span class="phone"><span>📱 Text <b>START</b> to</span> <strong class="num">${prettyNumber(number)}</strong> <button type="button" class="copy" data-num="${number}">Copy</button></span><br><span class="small">From your iPhone, in iMessage.</span>`
+        : 'Demo number shown. The live Linq number is not set yet.')
+      .replaceAll('{{NUMBER}}', number ? prettyNumber(number) : 'the coach')
+      .replaceAll('{{NUMBER_RAW}}', number || '');
   }
 
   async function http(req, res) {
@@ -559,11 +598,11 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
         return send(200, listView(gToggle[1]));
       }
       if (req.method === 'POST' && (url.pathname === '/api/brain' || url.pathname === '/webhooks/linq')) {
-        const raw = await readBody(req, 100_000);
+        const raw = await readBody(req, url.pathname === '/api/brain' ? 4_000_000 : 100_000);
         if (url.pathname === '/api/brain') {
           let body;
           try { body = JSON.parse(raw.toString('utf8') || '{}'); } catch { return send(400, { error: 'bad_json' }); }
-          const r = await brain(body);
+          const r = await brain(body, String(req.headers['x-forwarded-for'] ?? req.socket?.remoteAddress ?? 'local').split(',')[0].trim());
           return send(r.status, r.body);
         }
         const r = await linqWebhook(raw, req.headers);

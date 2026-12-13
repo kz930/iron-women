@@ -3,97 +3,170 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#4e2e1d">
+<meta name="theme-color" content="#3b1530">
 <title>Fridge to dinner · Iron Women</title>
 <style>
   :root {
-    --ink:#2a1d16; --muted:#75645a; --bg:#f6f0e9; --card:#fffdfa; --line:#eadfd3;
-    --brand:#6b4129; --brand-2:#b07a52; --brand-soft:#f1e4d6; --good:#1f7a4d; --good-soft:#e3f3ea;
+    --ink:#24161d; --muted:#6f6068; --bg:#fbf6f1; --card:#fff; --line:#efe3e7;
+    --brand:#d6336c; --brand-2:#e86a95; --brand-soft:#fde8ef; --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif; --good:#1f7a4d; --good-soft:#e3f3ea;
     --warn:#8a5a00; --warn-soft:#fbefd6;
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
-  .hero { background: linear-gradient(160deg, #4e2e1d, var(--brand) 60%, var(--brand-2)); color: #fff; padding: 26px 20px 44px; }
-  .brand { font-size: .75rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; opacity: .85; }
-  .hero h1 { font-size: 1.8rem; line-height: 1.15; margin: 8px 0 8px; letter-spacing: -.02em; }
-  .hero p { margin: 0; opacity: .9; max-width: 34rem; }
-  main { max-width: 640px; margin: -28px auto 40px; padding: 0 16px; }
-  .card { background: var(--card); border-radius: 20px; padding: 16px 18px; margin-bottom: 12px; box-shadow: 0 6px 20px rgba(78,46,29,.08); }
-  label { display: block; font-weight: 700; font-size: .9rem; margin: 10px 0 6px; }
-  textarea, input, select { width: 100%; font: inherit; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff; color: var(--ink); }
-  textarea { min-height: 92px; resize: vertical; }
-  .row { display: flex; gap: 10px; }
-  .row > div { flex: 1; }
-  .examples { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  .examples button { border: 1px solid var(--line); background: var(--brand-soft); color: var(--brand); border-radius: 999px; padding: 5px 11px; font: inherit; font-size: .82rem; font-weight: 600; cursor: pointer; }
-  .go { width: 100%; margin-top: 14px; border: 0; background: var(--brand); color: #fff; font: inherit; font-weight: 800; padding: 14px; border-radius: 14px; cursor: pointer; font-size: 1rem; }
-  .go:disabled { opacity: .6; cursor: wait; }
-  .badge { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 5px 12px; font-size: .82rem; font-weight: 700; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 0 16px; }
+
+  /* Header */
+  .hero { background: radial-gradient(120% 140% at 100% 0%, #8a2456 0%, #3b1530 60%); color: #fff; padding: 28px 0 64px; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .brand { color: #fff; text-decoration: none; font-family: var(--serif); font-weight: 700; font-size: 1.2rem; }
+  .powered { font-size: .72rem; font-weight: 700; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.22); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+  .hero h1 { font-family: var(--serif); font-size: 2.6rem; line-height: 1.05; margin: 26px 0 10px; letter-spacing: -.025em; }
+  .hero h1 em { color: #f7a8c4; }
+  .hero p { margin: 0; opacity: .88; font-size: 1.02rem; }
+
+  main { margin-top: -40px; padding-bottom: 40px; }
+  .card { background: var(--card); border-radius: 22px; padding: 20px; margin-bottom: 14px; box-shadow: 0 18px 40px rgba(59,21,48,.08); border: 1px solid var(--line); }
+
+  /* Input */
+  .label { display: block; font-weight: 700; font-size: .88rem; color: var(--muted); margin: 0 0 8px; }
+  textarea, input, select { width: 100%; font: inherit; border: 1.5px solid var(--line); border-radius: 14px; padding: 12px 14px; background: #fff; color: var(--ink); outline: none; transition: border-color .15s; }
+  textarea:focus, input:focus, select:focus { border-color: var(--brand-2); }
+  textarea { min-height: 84px; resize: vertical; font-size: 1.05rem; }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+  .examples span { font-size: .8rem; color: var(--muted); align-self: center; margin-right: 2px; }
+  .examples button { border: 1px solid transparent; background: var(--brand-soft); color: #a61e4d; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
+  .examples button:hover { border-color: var(--brand-2); }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .row .label { margin-bottom: 6px; }
+  .go { width: 100%; margin-top: 16px; border: 0; background: var(--brand); color: #fff; font: inherit; font-weight: 800; padding: 15px; border-radius: 16px; cursor: pointer; font-size: 1.02rem; box-shadow: 0 8px 20px rgba(214,51,108,.3); }
+  .go:hover { background: #a61e4d; }
+  .go:disabled { opacity: .7; cursor: wait; }
+
+  /* Results */
+  #out[hidden] { display: none; }
+  .result-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; }
+  .result-head h2 { margin: 0; font-size: 1.15rem; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 5px 12px; font-size: .8rem; font-weight: 700; }
   .badge.live { background: var(--good-soft); color: var(--good); }
   .badge.sim { background: var(--warn-soft); color: var(--warn); }
-  .meta { font-size: .85rem; color: var(--muted); margin-top: 6px; }
-  .idea { border: 2px solid var(--line); border-radius: 16px; padding: 12px 14px; margin-top: 10px; cursor: pointer; background: #fff; text-align: left; width: 100%; font: inherit; color: inherit; }
-  .idea.on { border-color: var(--brand); }
-  .idea h3 { margin: 0 0 4px; font-size: 1.05rem; }
-  .need { font-size: .9rem; color: var(--muted); }
-  .need b { color: var(--ink); }
-  ol { padding-left: 20px; margin: 8px 0; }
-  .pill { display: inline-block; background: var(--brand-soft); color: var(--brand); border-radius: 999px; padding: 2px 9px; font-size: .8rem; font-weight: 700; margin: 2px 4px 2px 0; }
-  .add { border: 0; background: var(--good); color: #fff; font: inherit; font-weight: 800; padding: 11px 14px; border-radius: 12px; cursor: pointer; margin-top: 8px; }
+  .meta { font-size: .78rem; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .understood { font-size: .88rem; color: var(--muted); margin: 10px 0 4px; }
+
+  .idea { border: 1.5px solid var(--line); border-radius: 18px; margin-top: 12px; background: #fff; overflow: hidden; transition: border-color .15s, box-shadow .15s; }
+  .idea.on { border-color: var(--brand-2); box-shadow: 0 6px 18px rgba(59,21,48,.08); }
+  .idea-head { display: flex; gap: 14px; align-items: flex-start; width: 100%; padding: 14px; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .num { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-soft); color: #a61e4d; font-weight: 800; font-family: var(--serif); font-size: 1.1rem; }
+  .idea.on .num { background: var(--brand); color: #fff; }
+  .idea-main { flex: 1; min-width: 0; }
+  .idea h3 { margin: 0 0 6px; font-size: 1.05rem; }
+  .stats { display: flex; flex-wrap: wrap; gap: 6px; }
+  .stat { font-size: .78rem; font-weight: 600; color: var(--muted); background: #f8f3ee; border-radius: 8px; padding: 3px 8px; }
+  .status { font-size: .78rem; font-weight: 700; border-radius: 8px; padding: 3px 8px; }
+  .status.ok { background: var(--good-soft); color: var(--good); }
+  .status.need { background: var(--warn-soft); color: var(--warn); }
+  .chev { flex: none; align-self: center; color: var(--muted); font-size: 1.4rem; transition: transform .2s; }
+  .idea.on .chev { transform: rotate(90deg); }
+  .idea-body { padding: 0 16px 16px 62px; }
+  .idea-body[hidden] { display: none; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+  .pill { background: var(--good-soft); color: var(--good); border-radius: 999px; padding: 2px 10px; font-size: .8rem; font-weight: 700; }
+  .steps { padding-left: 20px; margin: 10px 0; }
+  .steps li { margin-bottom: 4px; }
+  .buy { background: var(--warn-soft); border-radius: 12px; padding: 10px 12px; font-size: .92rem; }
+  .add { border: 0; background: var(--good); color: #fff; font: inherit; font-weight: 800; padding: 11px 14px; border-radius: 12px; cursor: pointer; margin-top: 10px; }
+  .done { color: var(--good); font-weight: 700; }
+
+  /* Loading */
+  .skeleton { height: 64px; border-radius: 18px; margin-top: 12px; background: linear-gradient(90deg, #f3ece4 0%, #faf6f1 50%, #f3ece4 100%); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+  .imsg { display: flex; gap: 12px; align-items: center; }
+  .imsg .icon { font-size: 1.6rem; }
+  .imsg p { margin: 0; font-size: .95rem; }
+  .imsg { align-items: flex-start; }
+  .textto { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; }
+  .textto span { color: var(--muted); font-size: .9rem; }
+  .bignum { font-size: 1.5rem; font-weight: 800; color: var(--ink); text-decoration: none; white-space: nowrap; }
+  .copy { border: 0; background: var(--brand-soft); color: #a61e4d; font: inherit; font-weight: 700; font-size: .85rem; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+  .copy.done { background: var(--good-soft); color: var(--good); }
   a { color: var(--brand); font-weight: 700; }
-  .muted { color: var(--muted); font-size: .88rem; }
+  .muted { color: var(--muted); font-size: .82rem; text-align: center; margin: 18px 0 0; }
   .err { color: #a3301b; font-weight: 700; }
+
+  @media (max-width: 480px) {
+    .hero h1 { font-size: 2rem; }
+    .row { grid-template-columns: 1fr; }
+    .idea-body { padding-left: 16px; }
+  }
 </style>
 </head>
 <body>
 <header class="hero">
-  <div class="brand">Iron Women · Fridge to dinner</div>
-  <h1>What's in your fridge? Get 3 dinners.</h1>
-  <p>Type what you have. An open model on Nebius Token Factory suggests 3 dishes, the steps, and only what you still need to buy. On iMessage it works the same way: reply 1, 2 or 3, then YES.</p>
+  <div class="wrap">
+    <div class="top">
+      <a class="brand" href="/">Iron Women 💪</a>
+      <span class="powered">⚡ Open model on Nebius</span>
+    </div>
+    <h1>What's in your fridge?<br><em>Get 3 dinners.</em></h1>
+    <p>Tell us what you have. You'll get 3 ideas, the steps, and only what you still need to buy.</p>
+  </div>
 </header>
-<main>
+
+<main class="wrap">
   <section class="card">
-    <label for="text">What you have (edit me)</label>
+    <label class="label" for="text">What you have</label>
     <textarea id="text">I have beef stew, rice, salad, eggs and spinach.</textarea>
     <div class="examples" id="examples"></div>
     <div class="row">
       <div>
-        <label for="diet">Diet</label>
+        <label class="label" for="diet">Diet</label>
         <select id="diet"><option value="">I eat everything</option><option value="vegetarian">Vegetarian</option><option value="vegan">Vegan</option><option value="pescatarian">Pescatarian</option></select>
       </div>
       <div>
-        <label for="avoid">Allergies / no-gos</label>
+        <label class="label" for="avoid">Allergies or no-gos</label>
         <input id="avoid" placeholder="e.g. peanuts, cilantro">
       </div>
     </div>
-    <button class="go" id="go">Get 3 ideas</button>
+    <button class="go" id="go">Get 3 dinner ideas</button>
   </section>
 
   <section class="card" id="out" hidden>
-    <div id="badge"></div>
-    <div class="meta" id="understood"></div>
+    <div class="result-head">
+      <h2>Your 3 ideas</h2>
+      <div id="badge"></div>
+    </div>
+    <div class="meta" id="stats"></div>
+    <div class="understood" id="understood"></div>
     <div id="ideas"></div>
-    <div id="detail"></div>
+  </section>
+
+  <section class="card imsg">
+    <div class="icon">💬</div>
+    <div>
+      <p>Works in iMessage too. Tell the coach what's in your fridge, or <b>send a photo of your plate</b> for calories.</p>
+      <div class="textto"><span>Text <b>START</b> to</span> <a class="bignum" href="sms:+16506989504?&body=START">+1 (650) 698-9504</a> <button type="button" class="copy" data-num="+16506989504">📋 Copy</button></div>
+    </div>
   </section>
 
   <p class="muted">No login. Nothing you type here is saved, except items you add to a grocery list (only their names). Calories are rough estimates.</p>
 </main>
+
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const EXAMPLES = [
-  'I have beef stew, rice, salad, eggs and spinach.',
-  'chicken thighs, half a cabbage, ginger, noodles',
-  'tofu, mushrooms, rice, and some kimchi. I ran out of eggs',
-  'canned chickpeas, tomatoes, spinach, pita',
+  ['🥘 Leftover stew', 'I have beef stew, rice, salad, eggs and spinach.'],
+  ['🍗 Chicken & cabbage', 'chicken thighs, half a cabbage, ginger, noodles'],
+  ['🍄 Tofu & kimchi', 'tofu, mushrooms, rice, and some kimchi. I ran out of eggs'],
+  ['🥫 Chickpeas & pita', 'canned chickpeas, tomatoes, spinach, pita'],
 ];
-$('examples').innerHTML = EXAMPLES.map((e, i) => `<button data-i="${i}">${esc(e.length > 34 ? e.slice(0, 32) + '…' : e)}</button>`).join('');
-$('examples').onclick = (ev) => { const i = ev.target.dataset.i; if (i != null) $('text').value = EXAMPLES[i]; };
+$('examples').innerHTML = '<span>Try:</span>' + EXAMPLES.map(([label], i) => `<button type="button" data-i="${i}">${esc(label)}</button>`).join('');
+$('examples').onclick = (ev) => { const i = ev.target.dataset.i; if (i != null) { $('text').value = EXAMPLES[i][1]; $('text').focus(); } };
 
 let ideas = [];
 let listId = localStorage.getItem('iw-fridge-list') || null;
 const REASONS = {
-  no_key: 'No NEBIUS_API_KEY on this server, so the built-in recipes answered.',
+  no_key: 'No model key on this server, so the built-in recipes answered.',
   malformed: 'The model reply was not valid JSON, so the built-in recipes answered.',
   unsafe: 'Every model idea broke a diet or allergy rule, so the built-in recipes answered.',
   timeout: 'The model took too long, so the built-in recipes answered.',
@@ -101,6 +174,8 @@ const REASONS = {
 
 $('go').onclick = async () => {
   $('go').disabled = true; $('go').textContent = 'Thinking…';
+  $('out').hidden = false; $('badge').innerHTML = ''; $('stats').textContent = 'Asking the open model…'; $('understood').textContent = '';
+  $('ideas').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
   try {
     const r = await fetch('/api/fridge', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: $('text').value, diet: $('diet').value, avoid: $('avoid').value }) });
@@ -108,48 +183,70 @@ $('go').onclick = async () => {
     if (!r.ok) throw new Error(d.error === 'slow_down' ? 'Too many tries. Wait a minute.' : 'Something went wrong.');
     render(d);
   } catch (e) {
-    $('out').hidden = false; $('badge').innerHTML = `<span class="err">${esc(e.message)}</span>`; $('ideas').innerHTML = ''; $('detail').innerHTML = '';
-  } finally { $('go').disabled = false; $('go').textContent = 'Get 3 ideas'; }
+    $('badge').innerHTML = ''; $('stats').innerHTML = `<span class="err">${esc(e.message)}</span>`; $('ideas').innerHTML = '';
+  } finally { $('go').disabled = false; $('go').textContent = 'Get 3 dinner ideas'; }
 };
 
 function render(d) {
   ideas = d.ideas || [];
-  $('out').hidden = false;
   const t = d.telemetry;
-  const stats = t ? `${esc(t.model)} · ${(t.latencyMs / 1000).toFixed(1)} s${t.completionTokens != null ? ` · ${t.completionTokens} completion tokens${t.tokensPerSec != null ? ` · ${t.tokensPerSec} tok/s` : ''}` : ' · no token count returned'}` : '';
+  const stats = t ? `${esc(t.model)} · ${(t.latencyMs / 1000).toFixed(1)} s${t.completionTokens != null ? ` · ${t.completionTokens} tokens${t.tokensPerSec != null ? ` · ${t.tokensPerSec} tok/s` : ''}` : ' · no token count returned'}` : '';
   $('badge').innerHTML = d.source === 'live'
-    ? `<span class="badge live">⚡ Live · Nebius Token Factory</span><div class="meta">${stats}</div>`
-    : `<span class="badge sim">Simulated · built-in recipes</span><div class="meta">${esc(REASONS[d.reason] || `Model call failed (${esc(d.reason)}), so the built-in recipes answered.`)}${t ? `<br>Model call: ${stats}` : ''}</div>`;
-  $('understood').innerHTML = [d.have?.length && `Has: ${esc(d.have.join(', '))}`, d.lacking?.length && `Doesn't have: ${esc(d.lacking.join(', '))}`].filter(Boolean).join(' · ');
+    ? '<span class="badge live">⚡ Live · Nebius Token Factory</span>'
+    : '<span class="badge sim">Built-in recipes</span>';
+  $('stats').innerHTML = d.source === 'live' ? stats
+    : `${esc(REASONS[d.reason] || `Model call failed (${esc(d.reason)}), so the built-in recipes answered.`)}${t ? `<br>Model call: ${stats}` : ''}`;
+  $('understood').innerHTML = [d.have?.length && `You have: ${esc(d.have.join(', '))}`, d.lacking?.length && `Without: ${esc(d.lacking.join(', '))}`].filter(Boolean).join(' · ');
   $('ideas').innerHTML = ideas.length ? ideas.map((i, n) => `
-    <button class="idea" data-n="${n}">
-      <h3>${n + 1}. ${esc(i.name)}</h3>
-      <div class="need">${[i.minutes && `${i.minutes} min`, i.kcal && `~${i.kcal} cal`, i.protein != null && `${i.protein} g protein`].filter(Boolean).join(' · ')}</div>
-      <div class="need">${i.missing.length ? `Need: <b>${esc(i.missing.join(', '))}</b>` : '✅ You have everything'}</div>
-    </button>`).join('') : '<p>No idea fits yet. Add a protein or a grain and try again.</p>';
-  $('detail').innerHTML = '';
+    <article class="idea" data-n="${n}">
+      <button type="button" class="idea-head" aria-expanded="false">
+        <span class="num">${n + 1}</span>
+        <span class="idea-main">
+          <h3>${esc(i.name)}</h3>
+          <span class="stats">
+            ${i.minutes ? `<span class="stat">⏱ ${i.minutes} min</span>` : ''}
+            ${i.kcal ? `<span class="stat">🔥 ~${i.kcal} cal</span>` : ''}
+            ${i.protein != null ? `<span class="stat">💪 ${i.protein} g protein</span>` : ''}
+            ${i.missing.length ? `<span class="status need">🛒 Need ${i.missing.length}</span>` : '<span class="status ok">✓ You have everything</span>'}
+          </span>
+        </span>
+        <span class="chev">›</span>
+      </button>
+      <div class="idea-body" hidden></div>
+    </article>`).join('') : '<p>No idea fits yet. Add a protein or a grain and try again.</p>';
 }
 
 $('ideas').onclick = (ev) => {
-  const b = ev.target.closest('.idea'); if (!b) return;
-  document.querySelectorAll('.idea').forEach((x) => x.classList.toggle('on', x === b));
-  const i = ideas[Number(b.dataset.n)];
-  $('detail').innerHTML = `
-    <h3 style="margin:16px 0 4px">🍳 ${esc(i.name)}</h3>
-    ${i.uses.length ? `<div>${i.uses.map((u) => `<span class="pill">✅ ${esc(u)}</span>`).join('')}</div>` : ''}
-    <ol>${i.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
-    ${i.missing.length ? `<div>🛒 You still need: <b>${esc(i.missing.join(', '))}</b></div>
-      <button class="add" id="add">Yes, add to my grocery list</button><div id="added" class="meta"></div>` : '<div>You have everything. Enjoy! 😋</div>'}`;
-  const add = $('add');
+  const head = ev.target.closest('.idea-head'); if (!head) return;
+  const card = head.closest('.idea');
+  const open = !card.classList.contains('on');
+  document.querySelectorAll('.idea').forEach((x) => { x.classList.remove('on'); x.querySelector('.idea-body').hidden = true; x.querySelector('.idea-head').setAttribute('aria-expanded', 'false'); });
+  if (!open) return;
+  card.classList.add('on'); head.setAttribute('aria-expanded', 'true');
+  const i = ideas[Number(card.dataset.n)];
+  const body = card.querySelector('.idea-body');
+  body.hidden = false;
+  body.innerHTML = `
+    ${i.uses.length ? `<div class="pills">${i.uses.map((u) => `<span class="pill">✓ ${esc(u)}</span>`).join('')}</div>` : ''}
+    <ol class="steps">${i.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+    ${i.missing.length ? `<div class="buy">🛒 You still need: <b>${esc(i.missing.join(', '))}</b></div>
+      <button class="add" type="button">Add to my grocery list</button><div class="meta added"></div>` : '<div class="done">You have everything. Enjoy! 😋</div>'}`;
+  const add = body.querySelector('.add');
   if (add) add.onclick = async () => {
     add.disabled = true;
     const r = await fetch('/api/lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: listId, items: i.missing }) });
     const d = await r.json();
-    if (!r.ok) { $('added').textContent = 'Could not add. Try again.'; add.disabled = false; return; }
+    if (!r.ok) { body.querySelector('.added').textContent = 'Could not add. Try again.'; add.disabled = false; return; }
     listId = d.id; localStorage.setItem('iw-fridge-list', listId);
-    $('added').innerHTML = `Added ✅ ${d.items.length} item${d.items.length === 1 ? '' : 's'} on your list. <a href="/g/${esc(d.id)}" target="_blank" rel="noopener">Open shared grocery list ↗</a>`;
+    body.querySelector('.added').innerHTML = `Added ✓ ${d.items.length} item${d.items.length === 1 ? '' : 's'} on your list. <a href="/g/${esc(d.id)}" target="_blank" rel="noopener">Open grocery list ↗</a>`;
   };
 };
+
+document.querySelectorAll('.copy').forEach((b) => b.onclick = async () => {
+  const before = b.textContent;
+  try { await navigator.clipboard.writeText(b.dataset.num); b.textContent = '✓ Copied'; b.classList.add('done'); } catch { b.textContent = b.dataset.num; }
+  setTimeout(() => { b.textContent = before; b.classList.remove('done'); }, 2000);
+});
 </script>
 </body>
 </html>

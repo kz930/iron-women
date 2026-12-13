@@ -1,3 +1,4 @@
+import { fixTypos } from './typos.js';
 import { parseMovePrefs, mergeMovePrefs, avoids, likes, hasMovePrefs, describeMovePrefs, MOVE_HINT } from './movePrefs.js';
 import { infoFor } from './exercises.js';
 import {
@@ -293,7 +294,7 @@ const STYLE_Q =
   'What food do you like? Pick one or more, like "1 3":\n1️⃣ Chinese / Asian\n2️⃣ Mexican\n3️⃣ Mediterranean / Italian\n4️⃣ Indian\n5️⃣ American / simple\n6️⃣ Anything\n7️⃣ Something else? Just type it, like "Thai" or "French"';
 const REMIND_Q =
   'Last one 🙂 Want a short daily check-in?\n☀️ 8 am: today\'s meals and a workout nudge\n🌙 9 pm: a summary of your day\n' +
-  '1️⃣ Yes please\n2️⃣ No thanks\nYou can change the times anytime, like MORNING 7:30 or SUMMARY 10pm.';
+  '1️⃣ Yes please\n2️⃣ No thanks\nYou can change the times anytime, like MORNING 7:30 or SUMMARY 10pm. Want a workout nudge too? Text WORKOUT 6pm anytime.';
 const DIET_Q =
   'Also optional: any food needs?\n1️⃣ I eat everything\n2️⃣ Vegetarian\n3️⃣ Vegan\n4️⃣ Pescatarian (fish, no meat)\n' +
   'Or tell me allergies, like "no peanuts" or "allergic to eggs". Reply SKIP to skip.';
@@ -347,9 +348,28 @@ function handleReminderCommands(state, t, { now, tz, mealId, mealUrl }) {
   const r = reminderState(state);
   const zone = () => ZONE_NAMES[r.tz ?? tz] ?? (r.tz ?? tz);
   const status = () => (r.on
-    ? `Daily check-ins are on: ☀️ ${r.morning != null ? fmtClock(r.morning) : 'off'} · 🌙 ${r.evening != null ? fmtClock(r.evening) : 'off'} (${zone()}).`
+    ? `Daily check-ins are on: ☀️ ${r.morning != null ? fmtClock(r.morning) : 'off'} · 💪 ${r.workout != null ? fmtClock(r.workout) : 'off'} · 🌙 ${r.evening != null ? fmtClock(r.evening) : 'off'} (${zone()}).`
     : 'Daily check-ins are off.') +
-    '\nChange them with MORNING 7:30, SUMMARY 10pm, TIME ZONE New York, NO MORNING, NO SUMMARY or REMINDERS OFF.';
+    '\nChange them with MORNING 7:30, WORKOUT 6pm, SUMMARY 10pm, TIME ZONE New York, NO MORNING, NO WORKOUT REMINDER, NO SUMMARY or REMINDERS OFF.';
+
+  // Workout reminder: "WORKOUT 6pm", "remind me to work out at 6", "workout reminder 7:30am".
+  if (/^(no|stop|turn off|cancel) (the |my )?(workout|exercise|training|gym) (reminders?|nudges?)$/.test(t)) {
+    r.workout = null;
+    return { intent: 'reminders', text: 'No more workout reminders ✅\n' + status() };
+  }
+  const wAsk = /^(workout|exercise|training|gym) (reminders?|nudges?)$|^remind me to (work ?out|exercise|train|move)$/.test(t);
+  if (wAsk) return { intent: 'reminders', text: `What time should I remind you to work out? For example: WORKOUT 6pm or WORKOUT 7am${r.workout != null ? `\nRight now it's ${fmtClock(r.workout)}.` : ''}` };
+  const wTime = t.match(/^(?:remind me to (?:work ?out|exercise|train|move)|(?:workout|exercise|training|gym) (?:reminders?|nudges?)|workout|exercise|gym)\s+(?:at\s+)?(.+)$/);
+  if (wTime && !/\bmin|\bhour|\bhr/.test(wTime[1]) && (/^remind|reminder|nudge/.test(t) || /\d\s*(am|pm|a\.m\.|p\.m\.)|\d:\d\d/.test(wTime[1]))) {
+    let min = parseClock(wTime[1]);
+    if (min == null) return { intent: 'reminders_retry', text: 'What time? For example: WORKOUT 6pm' };
+    if (!/am|pm|a\.m\.|p\.m\./.test(wTime[1]) && min >= 60 && min < 6 * 60) min += 12 * 60; // "at 5" means 5 pm
+    const wasOn = r.on;
+    r.workout = min;
+    if (!wasOn) { r.on = true; r.morning = null; r.evening = null; }
+    return { intent: 'reminders', text: `Got it 💪 I'll remind you to work out every day at ${fmtClock(min)} (${zone()}). If you already trained that day, I'll stay quiet.` +
+      (wasOn ? '' : '\nWant a morning plan and a 9 pm summary too? Text REMINDERS ON.') + '\nText NO WORKOUT REMINDER to stop.' };
+  }
 
   if (/^(reminders?|check-?ins?|notifications?)$/.test(t)) return { intent: 'reminders', text: status() };
   if (/^((reminders?|check-?ins?) on|yes reminders|turn on reminders)$/.test(t)) {
@@ -489,6 +509,19 @@ export function summaryMessage(state, { now = new Date(), tz = 'America/Los_Ange
 }
 
 // ☀️ Morning: today's meals (with the page link) and a nudge toward this week's workouts.
+// The daily workout nudge at her chosen time. app.js skips it when she already moved today.
+export function workoutReminderMessage(state, { now = new Date(), tz = 'America/Los_Angeles' } = {}) {
+  const { date } = localTime(now, state.reminders?.tz ?? tz);
+  const phase = cyclePhase(state.cycle, date);
+  const streak = state.streak ? ` 🔥 ${plural(state.streak, 'day')} streak, keep it going.` : '';
+  return [
+    `💪 Workout time!${streak}`,
+    'How much time do you have? Reply like "30 min at home" or "20 min, dumbbells, upper body".',
+    ...(phase?.level ? [`${phaseLine(phase)}: an easy 20 min walk or stretch counts today.`] : []),
+    'Not today? Reply SKIP. Text NO WORKOUT REMINDER to stop these.',
+  ].join('\n');
+}
+
 export function morningMessage(state, { now = new Date(), tz = 'America/Los_Angeles', mealId = null, mealUrl = null } = {}) {
   const userTz = state.reminders?.tz ?? tz;
   const { date } = localTime(now, userTz);
@@ -529,7 +562,7 @@ function settingsMessage(state, tz) {
     `2️⃣ Calories: ${kcal}`,
     `3️⃣ Food needs: ${describeAvoid(f.avoid) || 'none'}`,
     `4️⃣ Food style: ${f.styleWish ?? (f.styles === undefined ? 'not set' : describeStyles(f.styles))}`,
-    `5️⃣ Daily check-ins: ${r?.on ? `☀️ ${r.morning != null ? fmtClock(r.morning) : 'off'} · 🌙 ${r.evening != null ? fmtClock(r.evening) : 'off'} (${zone})` : 'off'}`,
+    `5️⃣ Daily check-ins: ${r?.on ? `☀️ ${r.morning != null ? fmtClock(r.morning) : 'off'} · 💪 ${r.workout != null ? fmtClock(r.workout) : 'off'} · 🌙 ${r.evening != null ? fmtClock(r.evening) : 'off'} (${zone})` : 'off'}`,
     `6️⃣ Show calories: ${p.hideNumbers ? 'off' : 'on'}`,
     `🏃 Moves: ${describeMovePrefs(state.moves) || 'no preferences yet'} (say "no lunges", "bad knees", "I love squats" or CLEAR MOVES)`,
     'DELETE MY DATA erases your height, weight and age. STOP turns everything off.',
@@ -845,11 +878,24 @@ function moreLine(f) {
 }
 
 // Options: workoutId + workoutUrl(id) let the app attach a link to each new workout page.
-export function handle(prev, text, { now = new Date(), tz = 'America/Los_Angeles', workoutId = null, workoutUrl = null, mealId = null, mealUrl = null, listUrl = null, dashId = null, dashUrl = null } = {}) {
+// The coach's reply. If the text meant nothing, try once more with small typos fixed ("settngs" -> "settings").
+export function handle(prev, text, opts = {}) {
+  const first = handleOnce(prev, text, opts);
+  if (first.intent !== 'unknown') return first;
+  const fixed = fixTypos(text);
+  if (!fixed) return first;
+  const second = handleOnce(prev, fixed, opts);
+  return second.intent === 'unknown' ? first : second;
+}
+
+function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', workoutId = null, workoutUrl = null, mealId = null, mealUrl = null, listUrl = null, dashId = null, dashUrl = null } = {}) {
   const state = structuredClone(prev ?? newState());
   let raw = String(text ?? '').trim().slice(0, 500);
   let t = raw.toLowerCase();
   const out = (intent, ...replies) => ({ state, replies, intent });
+
+  // A photo with no words (app.js passes "[photo]"): the coach cannot see pictures yet.
+  if (t === '[photo]') return out('photo', '📷 I can\'t see photos yet, sorry! Tell me in words instead, like:\n"I had a chicken salad for lunch"\n"I have eggs, rice and spinach"\n"30 min at home"');
 
   // Right after SETTINGS, a number picks what to change.
   const fromMenu = state.menu === 'settings' && /^\s*[1-6]\s*$/.test(t) ? Number(t) : null;

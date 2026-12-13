@@ -54,7 +54,12 @@ export function normalizeInbound(event) {
     .map((p) => p.value)
     .join(' ')
     .trim();
-  return { eventId: event?.event_id, eventType: event?.event_type, chatId, messageId, sender, isFromMe, isGroup, text, service };
+  // Photos and other files: Linq sends { type: 'media', url, mime_type } (HEIC arrives as JPEG).
+  const media = (parts ?? [])
+    .filter((p) => p && p.type && p.type !== 'text' && typeof p.url === 'string')
+    .map((p) => ({ url: p.url, mime: typeof p.mime_type === 'string' ? p.mime_type : null }));
+  const other = !text && !media.length && (parts ?? []).some((p) => p && p.type && p.type !== 'text');
+  return { eventId: event?.event_id, eventType: event?.event_type, chatId, messageId, sender, isFromMe, isGroup, text: text || (other ? '[photo]' : ''), media, service };
 }
 
 export async function sendLinqMessage({ fetchImpl, baseUrl, token, chatId, text, idempotencyKey }) {

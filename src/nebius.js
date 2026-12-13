@@ -17,7 +17,7 @@ export const nebiusReady = (cfg) => Boolean(cfg?.apiKey && cfg?.model && cfg?.ba
 // messages: [{ role, content }]. Never throws: { ok, text, telemetry, error }.
 export async function nebiusChat({
   fetchImpl = fetch, apiKey, baseUrl = NEBIUS_DEFAULT_BASE_URL, model, messages,
-  maxTokens = 700, temperature = 0.3, timeoutMs = 12000, clock = () => performance.now(),
+  maxTokens = 700, temperature = 0.3, timeoutMs = 12000, clock = () => performance.now(), extra = {},
 }) {
   const started = clock();
   const telemetry = (data = {}) => {
@@ -39,7 +39,7 @@ export async function nebiusChat({
     const res = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ model, messages, max_tokens: maxTokens, temperature }),
+      body: JSON.stringify({ model, messages, max_tokens: maxTokens, temperature, ...extra }),
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return { ok: false, error: `http_${res.status}`, telemetry: telemetry() };
