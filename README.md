@@ -2,6 +2,8 @@
 
 A strength coach for women in iMessage. Text your time and equipment, get a workout in seconds, reply DONE to log it. Streaks and difficulty adapt to your feedback. Built for Merry Shipmas (Linq "One Text Away").
 
+▶ **[Watch the 36-second demo video](https://youtu.be/bpxCF9RWwU0)** · Live: https://iron-women-production.up.railway.app · Text START to +1 (650) 698-9504
+
 ## Run locally
 
 ```bash
