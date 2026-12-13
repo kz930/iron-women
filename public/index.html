@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#fbf6f1">
+<meta name="theme-color" content="#f6f0e9">
 <title>Iron Women: a fitness and food coach for women, in iMessage</title>
 <meta name="description" content="A fitness and food coach for women that you text. Workouts that fit your cycle and your body, food photos turned into calories. No app, no login.">
 {{MS_TRACKER}}
 <style>
   :root {
-    --bg:#fbf6f1; --ink:#24161d; --muted:#6f6068; --card:#fff; --line:#efe3e7;
-    --accent:#d6336c; --accent-dark:#a61e4d; --accent-soft:#fde8ef; --plum:#3b1530; --accent-ink:#fff; --me:#0a84ff;
+    --bg:#f6f0e9; --ink:#2a1d16; --muted:#75645a; --card:#fffdfa; --line:#eadfd3;
+    --accent:#6b4129; --accent-dark:#4e2e1d; --accent-soft:#f1e4d6; --plum:#3b2418; --accent-ink:#fff; --me:#0a84ff;
     --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   }
   * { box-sizing:border-box; }
@@ -30,16 +30,16 @@
   .hero { display:grid; grid-template-columns:1.1fr .9fr; gap:48px; align-items:center; padding:28px 0 64px; }
   .eyebrow { display:inline-flex; gap:8px; align-items:center; background:var(--accent-soft); color:var(--accent-dark); font-weight:700; font-size:.85rem; padding:6px 14px; border-radius:999px; }
   h1 { font-family:var(--serif); font-weight:700; font-size:clamp(2.5rem, 5.4vw, 4.1rem); line-height:1.04; letter-spacing:-.025em; margin:18px 0 16px; }
-  h1 em { font-style:italic; color:var(--accent); }
+  h1 em { font-style:italic; color:#a0623a; }
   .lede { color:var(--muted); font-size:1.15rem; max-width:34em; margin:0 0 28px; }
 
-  .numcard { background:var(--card); border:1px solid var(--line); border-radius:24px; padding:20px 22px; box-shadow:0 18px 40px rgba(59,21,48,.08); max-width:470px; }
+  .numcard { background:var(--card); border:1px solid var(--line); border-radius:24px; padding:20px 22px; box-shadow:0 18px 40px rgba(42,29,22,.08); max-width:470px; }
   .numcard .label { font-size:.85rem; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; }
   .numcard .label b { color:var(--accent); }
   .bignum { display:block; font-size:clamp(1.9rem, 4vw, 2.5rem); font-weight:800; letter-spacing:-.01em; color:var(--ink); text-decoration:none; margin:4px 0 14px; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .numbtns { display:flex; gap:10px; flex-wrap:wrap; }
   .btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; font:inherit; font-weight:700; font-size:1rem; padding:13px 22px; border-radius:999px; border:0; cursor:pointer; text-decoration:none; }
-  .btn.primary { background:var(--accent); color:#fff; box-shadow:0 8px 20px rgba(214,51,108,.3); }
+  .btn.primary { background:var(--accent); color:#fff; box-shadow:0 8px 20px rgba(107,65,41,.28); }
   .btn.primary:hover { background:var(--accent-dark); }
   .btn.ghost { background:var(--accent-soft); color:var(--accent-dark); }
   .btn.ghost.done { background:#e3f5ea; color:#1f7a4d; }
@@ -48,12 +48,12 @@
 
   /* Phone mockup */
   .stage { position:relative; display:flex; justify-content:center; }
-  .stage::before { content:""; position:absolute; inset:8% 4% 4%; background:radial-gradient(closest-side, #f9c9d9, transparent); filter:blur(10px); z-index:0; }
+  .stage::before { content:""; position:absolute; inset:8% 4% 4%; background:radial-gradient(closest-side, #e8cdb4, transparent); filter:blur(10px); z-index:0; }
   .iphone { position:relative; z-index:1; width:320px; border-radius:52px; background:#111; padding:12px; box-shadow:0 30px 60px rgba(36,22,29,.25); }
   .screen { background:#fff; border-radius:41px; overflow:hidden; height:668px; display:flex; flex-direction:column; }
   .island { width:110px; height:30px; background:#111; border-radius:20px; margin:10px auto 0; flex:none; }
   .who { text-align:center; padding:6px 0 10px; border-bottom:1px solid #eee; flex:none; }
-  .who .av { width:42px; height:42px; border-radius:50%; margin:0 auto 3px; display:grid; place-items:center; background:linear-gradient(135deg, var(--accent), #f08cae); color:#fff; font-size:1.2rem; }
+  .who .av { width:42px; height:42px; border-radius:50%; margin:0 auto 3px; display:grid; place-items:center; background:linear-gradient(135deg, var(--accent), #b07a52); font-weight:700; font-size:.85rem; color:#fff; font-size:1.2rem; }
   .who small { font-size:.72rem; color:#666; }
   .msgs { padding:12px 12px; display:flex; flex-direction:column; gap:6px; overflow:hidden; font-size:.82rem; line-height:1.35; }
   .m { max-width:80%; padding:7px 11px; border-radius:17px; }
@@ -70,16 +70,16 @@
   .sub { color:var(--muted); font-size:1.08rem; margin:0 0 28px; max-width:40em; }
   .grid3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:16px; }
   .feat { background:var(--card); border:1px solid var(--line); border-radius:22px; padding:22px; }
-  .feat .ic { width:48px; height:48px; border-radius:14px; display:grid; place-items:center; background:var(--accent-soft); font-size:1.5rem; margin-bottom:14px; }
+  .feat .ic { width:44px; height:44px; border-radius:12px; display:grid; place-items:center; background:var(--accent-soft); color:var(--accent); margin-bottom:14px; }
   .feat h3 { margin:0 0 6px; font-size:1.1rem; }
   .feat p { margin:0; color:var(--muted); font-size:.95rem; }
   .feat .new { font-size:.7rem; font-weight:800; color:#fff; background:var(--accent); border-radius:999px; padding:2px 8px; margin-left:6px; vertical-align:2px; }
 
   .band { background:var(--plum); color:#fff; border-radius:32px; padding:48px; }
   .band h2 { color:#fff; }
-  .band .kicker { color:#f7a8c4; }
+  .band .kicker { color:#e3b58f; }
   .steps3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:28px; margin-top:28px; }
-  .steps3 .n { font-family:var(--serif); font-size:3.4rem; line-height:1; color:#f7a8c4; }
+  .steps3 .n { font-family:var(--serif); font-size:3.4rem; line-height:1; color:#e3b58f; }
   .steps3 h3 { margin:10px 0 6px; font-size:1.15rem; }
   .steps3 p { margin:0; color:#e6d3dc; font-size:.96rem; }
   .steps3 code { font-family:inherit; font-weight:700; background:rgba(255,255,255,.12); padding:1px 7px; border-radius:6px; color:#fff; }
@@ -99,7 +99,7 @@
   .links { display:flex; flex-direction:column; gap:12px; }
   .linkcard { display:flex; gap:14px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:20px; padding:16px 18px; text-decoration:none; color:var(--ink); }
   .linkcard:hover { border-color:var(--accent); }
-  .linkcard .ic { font-size:1.6rem; width:48px; height:48px; border-radius:14px; display:grid; place-items:center; background:var(--accent-soft); flex:none; }
+  .linkcard .ic { width:44px; height:44px; border-radius:12px; display:grid; place-items:center; background:var(--accent-soft); color:var(--accent); flex:none; }
   .linkcard b { display:block; }
   .linkcard small { color:var(--muted); }
 
@@ -143,7 +143,7 @@
 <body>
 <div class="wrap">
   <header class="nav">
-    <a class="logo" href="/">Iron Women 💪</a>
+    <a class="logo" href="/">Iron Women</a>
     <nav>
       <a href="#features">Features</a>
       <a href="#commands">What to text</a>
@@ -154,7 +154,7 @@
 
   <section class="hero">
     <div>
-      <span class="eyebrow">💬 A coach for women, in iMessage</span>
+      <span class="eyebrow">A coach for women, in iMessage</span>
       <h1>Your fitness coach lives in your <em>texts.</em></h1>
       <p class="lede">Workouts that fit your cycle, your body and your day. Snap your plate for calories. Get dinner from what's in your fridge. No app. No login. Just text.</p>
       <div class="numcard">
@@ -162,7 +162,7 @@
         <a class="bignum" href="{{SMS_HREF}}">{{NUMBER}}</a>
         <div class="numbtns">
           <a class="btn primary" href="{{SMS_HREF}}">Open iMessage →</a>
-          <button type="button" class="btn ghost copy" data-num="{{NUMBER_RAW}}">📋 Copy number</button>
+          <button type="button" class="btn ghost copy" data-num="{{NUMBER_RAW}}">Copy number</button>
         </div>
       </div>
       <div class="facts"><span>Free</span><span>Works on iPhone</span><span>Never stores your phone number</span></div>
@@ -170,21 +170,21 @@
     <div class="stage" aria-hidden="true">
       <div class="iphone"><div class="screen">
         <div class="island"></div>
-        <div class="who"><div class="av">💪</div><div><b style="font-size:.8rem">Iron Women</b></div><small>iMessage</small></div>
+        <div class="who"><div class="av">IW</div><div><b style="font-size:.8rem">Iron Women</b></div><small>iMessage</small></div>
         <div class="msgs">
           <div class="stamp">Today 7:42 AM</div>
-          <div class="m me">30 min at home. Bad knees 🙃</div>
-          <div class="m bot">🏋️‍♀️ 30-min full body, no equipment
-✅ Fits you: easy on your knees
-🌙 Cycle day 3: a little lighter today
-👉 Open my workout</div>
+          <div class="m me">30 min at home. Bad knees</div>
+          <div class="m bot">30-min full body, no equipment
+Fits you: easy on your knees
+Cycle day 3: a little lighter today
+<u>Open my workout</u></div>
           <div class="m me">Done! Felt great</div>
-          <div class="m bot">✅ Logged! Streak: 5 days 🔥</div>
+          <div class="m bot">Logged! Streak: 5 days</div>
           <div class="m plate"><span>🍳🥑</span></div>
           <div class="m me">This is my breakfast</div>
-          <div class="m bot">📸 2 eggs, avocado toast, latte
+          <div class="m bot">2 eggs, avocado toast, latte
 ~480 cal · 24 g protein
-Saved as breakfast 🍽️</div>
+Saved as breakfast</div>
         </div>
       </div></div>
     </div>
@@ -197,12 +197,12 @@ Saved as breakfast 🍽️</div>
     <h2>A coach that remembers you.</h2>
     <p class="sub">Tell it once. It fits every workout and meal to your cycle, your body and your goal.</p>
     <div class="grid3">
-      <div class="feat"><div class="ic">🌙</div><h3>Fits your cycle</h3><p>Tell it when your period started. On low-energy days your workout gets lighter, with food tips for each phase.</p></div>
-      <div class="feat"><div class="ic">🦵</div><h3>Remembers your body</h3><p>Say "bad knees" or "no jumping" once, and those moves are gone from every workout.</p></div>
-      <div class="feat"><div class="ic">📸</div><h3>Snap your plate <span class="new">NEW</span></h3><p>Send a photo of your meal. Get calories, protein, carbs and fat, and it's saved to your day.</p></div>
-      <div class="feat"><div class="ic">🧊</div><h3>Dinner from your fridge</h3><p>Tell it what you have. Get 3 dinners, the steps, and only what you still need to buy.</p></div>
-      <div class="feat"><div class="ic">⏰</div><h3>Nudges at your time</h3><p>Pick when to be reminded to move. If you already trained that day, it stays quiet.</p></div>
-      <div class="feat"><div class="ic">🔒</div><h3>Private by default</h3><p>Weight and calories are optional. Photos are never saved. Your phone number is never stored.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></div><h3>Fits your cycle</h3><p>Tell it when your period started. On low-energy days your workout gets lighter, with food tips for each phase.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2"/><path d="M12 7v6m0 0-3 8m3-8 3 8M7 10h10"/></svg></div><h3>Remembers your body</h3><p>Say "bad knees" or "no jumping" once, and those moves are gone from every workout.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></div><h3>Snap your plate</h3><p>Send a photo of your meal. Get calories, protein, carbs and fat, and it's saved to your day.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11h18a9 9 0 0 1-18 0z"/><path d="M8 7c0-1.5 1-2 1-3.5M12 7c0-1.5 1-2 1-3.5M16 7c0-1.5 1-2 1-3.5"/></svg></div><h3>Dinner from your fridge</h3><p>Tell it what you have. Get 3 dinners, the steps, and only what you still need to buy.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><h3>Nudges at your time</h3><p>Pick when to be reminded to move. If you already trained that day, it stays quiet.</p></div>
+      <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div><h3>Private by default</h3><p>Weight and calories are optional. Photos are never saved. Your phone number is never stored.</p></div>
     </div>
   </section>
 
@@ -219,10 +219,10 @@ Saved as breakfast 🍽️</div>
   <section class="block" id="commands">
     <p class="kicker">Cheat sheet</p>
     <h2>Everything you can text</h2>
-    <div class="sendto">Text any of these to <strong>{{NUMBER}}</strong> <button type="button" class="btn ghost copy" data-num="{{NUMBER_RAW}}">📋 Copy</button></div>
+    <div class="sendto">Text any of these to <strong>{{NUMBER}}</strong> <button type="button" class="btn ghost copy" data-num="{{NUMBER_RAW}}">Copy</button></div>
     <div class="cmds">
       <div>
-        <h3>🏋️‍♀️ Workouts</h3>
+        <h3>Workouts</h3>
         <ul>
           <li><code>30 min at home, legs</code> a workout for your time and place</li>
           <li><code>20 min, dumbbells</code> or <code>45 min at the gym</code></li>
@@ -233,7 +233,7 @@ Saved as breakfast 🍽️</div>
         </ul>
       </div>
       <div>
-        <h3>🌙 Your body</h3>
+        <h3>Your body</h3>
         <ul>
           <li><code>CYCLE</code> fit workouts and food to your period</li>
           <li><code>my period started Dec 3</code> set your cycle</li>
@@ -243,7 +243,7 @@ Saved as breakfast 🍽️</div>
         </ul>
       </div>
       <div>
-        <h3>🍳 Food</h3>
+        <h3>Food</h3>
         <ul>
           <li><code>MEALS</code> a day of meals for your goal</li>
           <li><code>GROCERY LIST</code> a shopping list for those meals</li>
@@ -253,7 +253,7 @@ Saved as breakfast 🍽️</div>
         </ul>
       </div>
       <div>
-        <h3>⏰ Reminders</h3>
+        <h3>Reminders</h3>
         <ul>
           <li><code>WORKOUT 6pm</code> a daily nudge to move (quiet if you already did)</li>
           <li><code>MORNING 7:30</code> today's meals and a plan</li>
@@ -263,7 +263,7 @@ Saved as breakfast 🍽️</div>
         </ul>
       </div>
       <div>
-        <h3>📊 Progress and settings</h3>
+        <h3>Progress and settings</h3>
         <ul>
           <li><code>DASHBOARD</code> your private progress page</li>
           <li><code>STATS</code> streak, workouts and level</li>
@@ -273,7 +273,7 @@ Saved as breakfast 🍽️</div>
         </ul>
       </div>
       <div>
-        <h3>📸 Photos</h3>
+        <h3>Photos</h3>
         <ul>
           <li>Send a <b>photo of your meal</b> for calories, protein, carbs and fat</li>
           <li>Add words like <code>my lunch</code> to say which meal</li>
@@ -288,12 +288,12 @@ Saved as breakfast 🍽️</div>
   <section class="block" id="try">
     <p class="kicker">No iPhone handy?</p>
     <h2>Try it right here</h2>
-    <p class="sub">Same coach, in your browser. Tap a reply, type anything, or send a food photo with 📷.</p>
+    <p class="sub">Same coach, in your browser. Tap a reply, type anything, or send a food photo with the camera button.</p>
     <div class="try">
       <div class="links">
-        <a class="linkcard" href="https://youtu.be/bpxCF9RWwU0" target="_blank" rel="noopener"><span class="ic">▶️</span><span><b>Watch the 36-second demo</b><small>YouTube ↗</small></span></a>
-        <a class="linkcard" href="/fridge"><span class="ic">🧊</span><span><b>Fridge to dinner</b><small>3 dinner ideas from what you have, on an open model by Nebius</small></span></a>
-        <a class="linkcard" href="{{SMS_HREF}}"><span class="ic">💬</span><span><b>Text START to {{NUMBER}}</b><small>The real coach, in iMessage</small></span></a>
+        <a class="linkcard" href="https://youtu.be/bpxCF9RWwU0" target="_blank" rel="noopener"><span class="ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m10 8.5 5.5 3.5-5.5 3.5z"/></svg></span><span><b>Watch the 36-second demo</b><small>YouTube ↗</small></span></a>
+        <a class="linkcard" href="/fridge"><span class="ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11h18a9 9 0 0 1-18 0z"/><path d="M8 7c0-1.5 1-2 1-3.5M12 7c0-1.5 1-2 1-3.5M16 7c0-1.5 1-2 1-3.5"/></svg></span><span><b>Fridge to dinner</b><small>3 dinner ideas from what you have, on an open model by Nebius</small></span></a>
+        <a class="linkcard" href="{{SMS_HREF}}"><span class="ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span><span><b>Text START to {{NUMBER}}</b><small>The real coach, in iMessage</small></span></a>
       </div>
       <div class="card">
         <div class="chat-head">
@@ -304,9 +304,9 @@ Saved as breakfast 🍽️</div>
         <div class="samples" id="samples" aria-label="Quick replies"></div>
         <form id="form">
           <label for="msg" class="meta" style="position:absolute;left:-9999px">Message</label>
-          <label class="cam button" for="photo" title="Send a food photo" aria-label="Send a food photo" style="border-radius:999px;cursor:pointer;display:inline-flex;align-items:center">📷</label>
+          <label class="cam button" for="photo" title="Send a food photo" aria-label="Send a food photo" style="border-radius:999px;cursor:pointer;display:inline-flex;align-items:center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></label>
           <input id="photo" type="file" accept="image/*" hidden>
-          <input id="msg" type="text" autocomplete="off" maxlength="500" placeholder="Type, or tap 📷 for a food photo…">
+          <input id="msg" type="text" autocomplete="off" maxlength="500" placeholder="Type a message, or send a food photo…">
           <button type="submit">Send</button>
         </form>
       </div>
