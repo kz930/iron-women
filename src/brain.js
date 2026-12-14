@@ -3,7 +3,7 @@ import { parseMovePrefs, mergeMovePrefs, avoids, likes, hasMovePrefs, describeMo
 import { infoFor } from './exercises.js';
 import {
   parsePantry, parseDiet, describeAvoid, unusedAvoids, recipesFromPantry, formatRecipe,
-  mealPlan, mealAlternatives, formatMealPlan, recipeById, groceryList, groceryData, plansForDays, MEALS, parseStyles, describeStyles, parseOtherStyle, labelOf,
+  mealPlan, mealAlternatives, mealReroll, formatMealPlan, recipeById, groceryList, groceryData, plansForDays, MEALS, parseStyles, describeStyles, parseOtherStyle, labelOf,
 } from './food.js';
 import { parseEatOut, describeItem } from './eatout.js';
 import { builtInIdeas, splitHaveLacking, formatIdeas, formatPick } from './fridge.js';
@@ -540,7 +540,7 @@ export function morningMessage(state, { now = new Date(), tz = 'America/Los_Ange
   const food = handleFood(state, 'meals', now, { mealId, mealUrl, tz: userTz });
   const link = food?.text.match(/https?:\/\/\S+/)?.[0];
   const f = state.food ?? {};
-  const seed = Math.floor(now.getTime() / 86400000) + (f.shift ?? 0);
+  const seed = menuSeed(state, now, date);
   const plan = pickedPlan(state, f.plan ?? {}, mealAlternatives({ goal: state.profile?.goal ?? null, seed, avoid: f.avoid, styles: f.styles }), date).plan;
   const names = MEALS.map((m) => recipeById(plan[m])?.name).filter(Boolean);
   const lines = ['Good morning ☀️ Here\'s your day:', `🍽️ ${names.join(' · ')}`];
@@ -745,6 +745,10 @@ export function pickedPlan(state, plan, alts, date) {
   }
   return { plan: out, alts: other };
 }
+// Day i of her menu. OTHER re-rolls only today (f.reroll = { date, n }), so days she already shopped for stay put.
+export function menuSeed(state, now, localDay, i = 0) {
+  return Math.floor(now.getTime() / 86400000) + (state.food?.shift ?? 0) + i;
+}
 const dateAfter = (date, n) => new Date(Date.parse(date + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 
 function handleFood(state, t, now, { mealId = null, mealUrl = null, listUrl = null, askStyle = false, tz = 'America/Los_Angeles' } = {}) {
@@ -786,30 +790,31 @@ function handleFood(state, t, now, { mealId = null, mealUrl = null, listUrl = nu
   }
   const plan = () => {
     if (f.planDate !== today || !f.plan) {
-      f.plan = mealPlan({ goal, seed: Math.floor(now.getTime() / 86400000) + f.shift, avoid: f.avoid, styles: f.styles });
+      const o = { goal, seed: menuSeed(state, now, localDay), avoid: f.avoid, styles: f.styles };
+      f.plan = f.reroll?.date === localDay ? { ...mealPlan(o), ...mealReroll(o, f.reroll.n) } : mealPlan(o);
       f.planDate = today;
     }
     return f.plan;
   };
   // "明天吃什么": tomorrow's menu, the same one as the Tomorrow tab on the meal page.
   const showMeals = () => {
-    const day = Math.floor(now.getTime() / 86400000) + f.shift;
     const pick = (seed) => ({ goal, seed, avoid: f.avoid, styles: f.styles });
     if (/\btomorrow\b/.test(t)) {
-      const p = pickedPlan(state, mealPlan(pick(day + 1)), mealAlternatives(pick(day + 1)), dateAfter(localDay, 1));
+      const seed = menuSeed(state, now, localDay, 1);
+      const p = pickedPlan(state, mealPlan(pick(seed)), mealAlternatives(pick(seed)), dateAfter(localDay, 1));
       return { intent: 'meals_tomorrow', text: formatMealPlan(p.plan, goal, targetsOf(state), { hide, link: page(3, 'meals'), day: 'Tomorrow', alts: p.alts }) };
     }
-    const p = pickedPlan(state, plan(), mealAlternatives(pick(day)), localDay);
+    const p = pickedPlan(state, plan(), mealAlternatives(pick(menuSeed(state, now, localDay))), localDay);
     return { intent: 'meals', text: formatMealPlan(p.plan, goal, targetsOf(state), { hide, link: page(3, 'meals'), alts: p.alts }) };
   };
   // Meal page: the app saves this snapshot and the message carries its link.
   const page = (days, tab) => {
     if (!mealId || !mealUrl) return null;
-    const seed = Math.floor(now.getTime() / 86400000) + f.shift;
+    const seed = menuSeed(state, now, localDay, 1) - 1; // plansForDays adds i for day i; day 0 is plan()
     f.pageSnapshot = {
       id: mealId, days, tab, goal, hide, targets: targetsOf(state),
       plans: plansForDays({ today: plan(), goal, seed, avoid: f.avoid, styles: f.styles, days: 7 }),
-      alts: Array.from({ length: 7 }, (_, i) => mealAlternatives({ goal, seed: seed + i, avoid: f.avoid, styles: f.styles })), // a second choice every day
+      alts: Array.from({ length: 7 }, (_, i) => mealAlternatives({ goal, seed: menuSeed(state, now, localDay, i), avoid: f.avoid, styles: f.styles })), // a second choice every day
     };
     return mealUrl(mealId) + (tab === 'grocery' ? `?tab=grocery&days=${days}` : '');
   };
@@ -841,9 +846,9 @@ function handleFood(state, t, now, { mealId = null, mealUrl = null, listUrl = nu
     // Default 3 days: fresh food stays fresh and the list stays short.
     const n = Number(t.match(/\b([1-7])\b/)?.[1]);
     const days = /today|tonight|1 day|one day/.test(t) ? 1 : /week|7 days|seven/.test(t) ? 7 : n || 3;
-    const seed = Math.floor(now.getTime() / 86400000) + f.shift;
+    const seed = menuSeed(state, now, localDay, 1) - 1; // plansForDays adds i for day i; day 0 is plan()
     const plans = plansForDays({ today: plan(), goal, seed, avoid: f.avoid, styles: f.styles, days })
-      .map((p, i) => pickedPlan(state, p, mealAlternatives({ goal, seed: seed + i, avoid: f.avoid, styles: f.styles }), dateAfter(localDay, i)).plan);
+      .map((p, i) => pickedPlan(state, p, mealAlternatives({ goal, seed: menuSeed(state, now, localDay, i), avoid: f.avoid, styles: f.styles }), dateAfter(localDay, i)).plan);
     const link = page(days, 'grocery');
     if (link) {
       const n = groceryData(plans).count;
@@ -859,9 +864,12 @@ function handleFood(state, t, now, { mealId = null, mealUrl = null, listUrl = nu
       if (!r) return { intent: 'pantry_more', text: "That's all my ideas with those ingredients. Text MEALS for a full day of meal ideas." };
       return { intent: 'pantry_more', text: formatRecipe(r, f.have ?? [], { hide }) + moreLine(f) };
     }
-    f.shift += 1;
+    // New ideas for today only: tomorrow and later stay as they are, so a grocery run still matches.
+    f.reroll = { date: localDay, n: f.reroll?.date === localDay ? f.reroll.n + 1 : 1 };
+    for (const m of MEALS) delete f.picks?.[`${localDay}-${m}`]; // today's dishes changed, so her picks for today go
     f.plan = null;
-    return showMeals();
+    const shown = showMeals();
+    return { ...shown, text: 'New ideas for today 🔄 The rest of your week stays the same.\n\n' + shown.text };
   }
 
   const mealWord = t.match(/^(breakfast|lunch|dinner|snack)( recipe| please)?[.!?]?$|recipe for (breakfast|lunch|dinner|snack)|how (?:do i|to) make (?:the |my )?(breakfast|lunch|dinner|snack)/);

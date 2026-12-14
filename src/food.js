@@ -464,7 +464,12 @@ export function mealAlternatives(opts = {}) {
   return pickMeals(opts, 'alt');
 }
 
-function pickMeals({ goal = null, seed = 0, avoid = {}, styles = [] } = {}, which) {
+// OTHER: fresh ideas for today. Never today's dish, its second choice or tomorrow's dish (when the pool allows).
+export function mealReroll(opts = {}, n = 1) {
+  return pickMeals(opts, 'reroll', n);
+}
+
+function pickMeals({ goal = null, seed = 0, avoid = {}, styles = [] } = {}, which, n = 1) {
   const plan = {};
   for (const [mi, meal] of MEALS.entries()) {
     const pool = RECIPES.filter((r) => r.meal === meal && recipeOk(r, avoid));
@@ -482,8 +487,18 @@ function pickMeals({ goal = null, seed = 0, avoid = {}, styles = [] } = {}, whic
     // A new recipe each day: walk through the list, so nothing repeats until the list runs out.
     if (!list.length) continue;
     const i = (((seed + mi * 3) % list.length) + list.length) % list.length;
-    const step = which === 'alt' ? Math.max(2, Math.floor(list.length / 2)) % list.length : 0;
+    const altStep = Math.max(2, Math.floor(list.length / 2)) % list.length;
+    let step = which === 'alt' ? altStep : 0;
     if (which === 'alt' && !step) continue; // only one recipe fits: no second choice
+    if (which === 'reroll') {
+      // Skip every dish already in this week's menu: days 0-6 sit at steps 0-6, their second choices at altStep + 0-6.
+      const taken = new Set(Array.from({ length: 7 }, (_, d) => [d % list.length, (d + altStep) % list.length]).flat());
+      const free = Array.from({ length: list.length }, (_, k) => k).filter((k) => !taken.has(k));
+      const fallback = Array.from({ length: list.length }, (_, k) => k).filter((k) => k !== 0 && k !== 1 && k !== altStep);
+      const pool = free.length ? free : fallback.length ? fallback : Array.from({ length: list.length - 1 }, (_, k) => k + 1);
+      if (!pool.length) continue;
+      step = pool[(n - 1) % pool.length];
+    }
     plan[meal] = shuffled(list, mi + 1)[(i + step) % list.length].id;
   }
   return plan;

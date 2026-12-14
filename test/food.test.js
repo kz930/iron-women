@@ -269,3 +269,24 @@ test('meal picks are saved under her number: page, new links and messages all us
   app.savePick(id, { date: today.date, meal: 'dinner', choice: 1 });
   assert.equal(app.mealView(id).picks.length, 0);
 });
+
+test('OTHER changes only today\'s meals; tomorrow and the grocery days stay the same', async () => {
+  const { handle, newState } = await import('../src/brain.js');
+  const opts = { now: NOW, tz: 'America/Los_Angeles' };
+  let st = { ...newState(), profile: { skipped: true }, food: { avoid: {}, shift: 0, styles: [] } };
+  let r = handle(st, 'meals', opts);
+  const todayBefore = r.replies[0];
+  const tomorrowBefore = handle(r.state, 'meals tomorrow', opts).replies[0];
+  r = handle(r.state, 'other', opts);
+  assert.match(r.replies[0], /rest of your week stays the same/);
+  const dishes = (txt) => txt.split('\n').filter((l) => /^(🌅|🥗|🍲|🍎)/.test(l)).map((l) => l.replace(/ \(.*/, ''));
+  const after = dishes(r.replies[0]), before = dishes(todayBefore), tmr = dishes(tomorrowBefore);
+  after.forEach((d, i) => { assert.notEqual(d, before[i], 'every meal changes'); assert.notEqual(d, tmr[i], 'never tomorrow\'s dish'); });
+  // Nothing from the rest of this week's menu either.
+  const { mealPlan, mealAlternatives, MEALS } = await import('../src/food.js');
+  const seed = Math.floor(NOW.getTime() / 86400000);
+  const week = new Set(Array.from({ length: 7 }, (_, i) => [mealPlan({ seed: seed + i }), mealAlternatives({ seed: seed + i })]).flat().flatMap((p) => MEALS.map((m) => p[m])));
+  for (const m of ['breakfast', 'lunch', 'dinner']) assert.ok(!week.has(r.state.food.plan[m]), `${m} is new this week`); // only 8 snacks: they can repeat
+  const tomorrowAfter = handle(r.state, 'meals tomorrow', opts).replies[0];
+  assert.equal(tomorrowAfter, tomorrowBefore);
+});
