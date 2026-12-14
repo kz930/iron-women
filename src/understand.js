@@ -2,6 +2,8 @@
 // bot's own commands, which the tested rules in brain.js then carry out. Short exact commands skip this.
 // Only the message text is sent (no phone number). If the model is off, slow or unsure, the rules run as before.
 import { EXERCISES_ZH } from './exercises-zh.js';
+import { RECIPES_ZH } from './recipes-zh.js';
+import { RECIPE_LIST } from './food.js';
 import { nebiusChat } from './nebius.js';
 
 const SYSTEM = `You route text messages for Iron Women, a fitness and food coach for women over iMessage.
@@ -107,7 +109,11 @@ Reply with JSON only: {"messages":["...", "..."]}, one for each message, same or
 
 // Returns the replies in Chinese, or null (then the English replies are sent).
 // Move names in the message match the workout page: put the page's Chinese names in before translating.
-const MOVE_NAMES = Object.entries(EXERCISES_ZH).map(([en, zh]) => [en, zh.name]).sort((a, b) => b[0].length - a[0].length);
+// Dish names too, so the meal message matches the meal page.
+const MOVE_NAMES = [
+  ...Object.entries(EXERCISES_ZH).map(([en, zh]) => [en, zh.name]),
+  ...RECIPE_LIST.filter((r) => RECIPES_ZH[r.id]).map((r) => [r.name, RECIPES_ZH[r.id].name]),
+].sort((a, b) => b[0].length - a[0].length);
 export function withChineseMoveNames(text) {
   let out = String(text ?? '');
   for (const [en, zh] of MOVE_NAMES) out = out.split(en).join(zh);

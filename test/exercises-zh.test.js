@@ -35,3 +35,27 @@ test('the coach is called 钢铁女人 in Chinese', async () => {
   assert.equal(withChineseMoveNames("Hi! I'm your Iron Women coach"), "Hi! I'm your 钢铁女人 coach");
   assert.equal(withChineseMoveNames('https://iron-women-production.up.railway.app'), 'https://iron-women-production.up.railway.app');
 });
+
+test('every recipe, ingredient and seasoning has Chinese for the meal page', async () => {
+  const { RECIPE_LIST, INGREDIENT_LIST, recipeDetail, groceryData, mealPlan } = await import('../src/food.js');
+  const { RECIPES_ZH, INGREDIENTS_ZH, STAPLES_ZH } = await import('../src/recipes-zh.js');
+  for (const r of RECIPE_LIST) {
+    assert.ok(RECIPES_ZH[r.id]?.name, r.id);
+    assert.equal(RECIPES_ZH[r.id].steps.length, r.steps.length, r.id);
+    for (const s of r.staples) assert.ok(STAPLES_ZH[s], s);
+  }
+  for (const k of Object.keys(INGREDIENT_LIST)) assert.ok(INGREDIENTS_ZH[k], k);
+  const d = recipeDetail('egg-scramble', { zh: true });
+  assert.equal(d.name, '菠菜炒蛋配吐司');
+  assert.deepEqual(d.ingredients, ['鸡蛋 3', '菠菜 1大把', '全麦面包 1片']);
+  for (let seed = 0; seed < 20; seed++) {
+    const g = groceryData([mealPlan({ seed }), mealPlan({ seed: seed + 1 }), mealPlan({ seed: seed + 2 })], [], { zh: true });
+    const text = JSON.stringify([g.sections.map((x) => [x.name, x.items.map((i) => [i.label, i.amount])]), g.staples, g.tip]);
+    assert.doesNotMatch(text, /[a-z]{3,}/, `English left in grocery list: ${text.match(/[a-z]{3,}/)?.[0]}`);
+  }
+});
+
+test('meal messages use the same Chinese dish names as the meal page', async () => {
+  const { withChineseMoveNames } = await import('../src/understand.js');
+  assert.match(withChineseMoveNames('🌅 Breakfast: Spinach egg scramble on toast (~340 cal)\n   or: Tofu veggie scramble on toast'), /菠菜炒蛋配吐司[\s\S]*豆腐碎炒蔬菜配吐司/);
+});

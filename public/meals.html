@@ -89,12 +89,12 @@
 <div class="wrap hidden" id="app">
   <header class="hero">
     <div class="brand">Iron Women</div>
-    <h1>Your meals</h1>
+    <h1 data-t="title">Your meals</h1>
     <div class="chips" id="chips"></div>
   </header>
   <div class="tabs" role="tablist">
-    <button role="tab" id="tabMeals" class="on">🍽️ Meals</button>
-    <button role="tab" id="tabGrocery">🛒 Grocery list</button>
+    <button role="tab" id="tabMeals" class="on" data-t="tabMeals">🍽️ Meals</button>
+    <button role="tab" id="tabGrocery" data-t="tabGrocery">🛒 Grocery list</button>
   </div>
 
   <!-- Meals -->
@@ -103,22 +103,22 @@
     <div class="card totals" id="totals"></div>
     <div id="mealCards"></div>
     <p class="tip" id="tip"></p>
-    <p class="foot">Calories are estimates. A nutrition guide, not medical advice.</p>
+    <p class="foot" data-t="foot">Calories are estimates. A nutrition guide, not medical advice.</p>
   </div>
 
   <!-- Grocery -->
   <div class="body hidden" id="groceryView">
     <div class="seg" id="daysSeg">
-      <button data-days="1">Today</button><button data-days="3">3 days</button><button data-days="7">Week</button>
+      <button data-days="1" data-t="d1">Today</button><button data-days="3" data-t="d3">3 days</button><button data-days="7" data-t="d7">Week</button>
     </div>
     <div class="card schedule" id="schedule"></div>
-    <div class="progress"><span id="progress"></span><button class="link-btn" id="clearBtn">Uncheck all</button></div>
+    <div class="progress"><span id="progress"></span><button class="link-btn" id="clearBtn" data-t="uncheck">Uncheck all</button></div>
     <div id="sections"></div>
     <div class="card pantry" id="pantry"></div>
     <p class="tip" id="gTip"></p>
   </div>
 </div>
-<div class="empty hidden" id="empty">This meal link is not valid or has expired.<br>Text MEALS to the coach for a new one.</div>
+<div class="empty hidden" id="empty" data-t="empty">This meal link is not valid or has expired.<br>Text MEALS to the coach for a new one.</div>
 
 <script>
 const id = location.pathname.split('/').pop();
@@ -127,6 +127,44 @@ const $ = (x) => document.getElementById(x);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const fmt = (n) => Number(n).toLocaleString('en-US');
 let view, day = 0, days = Number(params.get('days')) || null;
+
+// ---------- Words: English, or Chinese for people who text the coach in Chinese.
+const TEXT = {
+  en: {
+    title: 'Your meals', tabMeals: '🍽️ Meals', tabGrocery: '🛒 Grocery list', foot: 'Calories are estimates. A nutrition guide, not medical advice.',
+    d1: 'Today', d3: '3 days', d7: 'Week', uncheck: 'Uncheck all', empty: 'This meal link is not valid or has expired.<br>Text MEALS to the coach for a new one.',
+    day: (l) => l, cal: 'Calories', protein: 'Protein', of: (a, b) => `${a} of ${b}`, g: ' g',
+    left: (n) => `<b>${n} calories left.</b> Add a snack or bigger portions so you don't run low on energy.`,
+    over: '<b>A bit over your target.</b> Use smaller portions of rice, pasta or bread.', onTarget: '<b>Right on target ✅</b>',
+    thisDay: 'This day', about: (k, p) => `about ${k} calories · ${p} g protein`, getTarget: 'Text CALORIES to the coach to get a personal daily target.',
+    meal: (m) => m, twoChoices: ' · 2 choices', facts: (k, p, m) => [k != null && `~${k} cal`, p != null && `${p} g protein`, `${m} min`],
+    ingredients: 'Ingredients', plus: 'Plus: ', steps: 'Steps', choice: (k) => `Choice ${k}`,
+    todayAll: "Everything for today's 4 meals.", allDone: 'All done! 🎉', checked: (a, b) => `${a} of ${b} checked`,
+    alsoHave: (s) => `Also check you have: ${s}.`, tip: 'Tip: ', perDay: (k, p) => `${k} cal${p ? ` · ${p} g protein` : ''} a day`, sep: ', ',
+  },
+  zh: {
+    title: '你的餐单', tabMeals: '🍽️ 餐单', tabGrocery: '🛒 购物清单', foot: '热量为估算值。这是饮食指导，不是医疗建议。',
+    d1: '今天', d3: '3天', d7: '一周', uncheck: '全部取消勾选', empty: '这个餐单链接无效或已过期。<br>给教练发 MEALS 获取新的链接。',
+    day: (l) => ({ Today: '今天', Tomorrow: '明天' }[l] ?? l), cal: '热量', protein: '蛋白质', of: (a, b) => `${a} / ${b}`, g: '克',
+    left: (n) => `<b>还差约${n}卡。</b>加个加餐或吃多一点，免得没力气。`,
+    over: '<b>稍微超过目标了。</b>米饭、意面或面包少吃一点。', onTarget: '<b>刚好达标 ✅</b>',
+    thisDay: '这一天', about: (k, p) => `约${k}卡 · ${p}克蛋白质`, getTarget: '给教练发 CALORIES，获取你自己的每日目标。',
+    meal: (m) => ({ breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐' }[m] ?? m), twoChoices: ' · 2个选择',
+    facts: (k, p, m) => [k != null && `约${k}卡`, p != null && `${p}克蛋白质`, `${m}分钟`],
+    ingredients: '食材', plus: '另外：', steps: '做法', choice: (k) => `选择${k}`,
+    todayAll: '今天4餐需要的全部食材。', allDone: '全部买齐了！🎉', checked: (a, b) => `已勾选 ${a}/${b}`,
+    alsoHave: (s) => `再看看家里有没有：${s}。`, tip: '小提示：', perDay: (k, p) => `每天${k}卡${p ? ` · ${p}克蛋白质` : ''}`, sep: '、',
+  },
+};
+let T = TEXT.en;
+function useLang(lang) {
+  T = TEXT[lang] ?? TEXT.en;
+  if (lang !== 'zh') return;
+  document.documentElement.lang = 'zh-CN';
+  document.title = '你的餐单 · 钢铁女人';
+  document.querySelector('.brand').textContent = '钢铁女人';
+  document.querySelectorAll('[data-t]').forEach((e) => { e.innerHTML = T[e.dataset.t]; });
+}
 const checkKey = 'iw-groc-' + id;
 const checked = new Set(JSON.parse(localStorage.getItem(checkKey) || '[]'));
 // Which of the two choices she picked for each meal, per day: kept on this phone.
@@ -148,7 +186,7 @@ $('tabGrocery').onclick = () => showTab('grocery');
 function renderMeals() {
   $('daySeg').innerHTML = '';
   view.dayMeals.forEach((d, i) => {
-    const b = el('button', i === day ? 'on' : '', d.label);
+    const b = el('button', i === day ? 'on' : '', T.day(d.label));
     b.onclick = () => { day = i; renderMeals(); };
     $('daySeg').appendChild(b);
   });
@@ -159,21 +197,20 @@ function renderMeals() {
   t.innerHTML = '';
   if (view.hide) t.classList.add('hidden');
   else if (view.targets) {
-    for (const [name, have, goal, unit] of [['Calories', d.kcal, view.targets.kcal, ''], ['Protein', d.protein, view.targets.protein, ' g']].filter((r) => r[2])) {
+    for (const [name, have, goal, unit] of [[T.cal, d.kcal, view.targets.kcal, ''], [T.protein, d.protein, view.targets.protein, T.g]].filter((r) => r[2])) {
       const row = el('div', 'row');
-      row.append(el('span', '', name), el('span', '', `${fmt(have)}${unit} of ${fmt(goal)}${unit}`));
+      row.append(el('span', '', name), el('span', '', T.of(`${fmt(have)}${unit}`, `${fmt(goal)}${unit}`)));
       const bar = el('div', 'bar'); const fill = el('div'); fill.style.width = Math.min(100, (have / goal) * 100) + '%'; bar.appendChild(fill);
       t.append(row, bar);
     }
     const gap = view.targets.kcal - d.kcal;
     const msg = el('div', 'msg');
-    msg.innerHTML = gap > 250 ? `<b>${fmt(gap)} calories left.</b> Add a snack or bigger portions so you don't run low on energy.`
-      : gap < -150 ? '<b>A bit over your target.</b> Use smaller portions of rice, pasta or bread.' : '<b>Right on target ✅</b>';
+    msg.innerHTML = gap > 250 ? T.left(fmt(gap)) : gap < -150 ? T.over : T.onTarget;
     t.appendChild(msg);
   } else {
     const row = el('div', 'row');
-    row.append(el('span', '', 'This day'), el('span', '', `about ${fmt(d.kcal)} calories · ${d.protein} g protein`));
-    t.append(row, el('div', 'msg', 'Text CALORIES to the coach to get a personal daily target.'));
+    row.append(el('span', '', T.thisDay), el('span', '', T.about(fmt(d.kcal), d.protein)));
+    t.append(row, el('div', 'msg', T.getTarget));
   }
 
   $('mealCards').innerHTML = '';
@@ -183,14 +220,14 @@ function renderMeals() {
     if (i === 0) det.open = true;
     const sum = el('summary');
     const what = el('div', 'what');
-    what.append(el('div', 'kind', r.meal + (first.alt ? ' · 2 choices' : '')), el('div', 'name', r.name),
-      el('div', 'facts', [r.kcal != null && `~${r.kcal} cal`, r.protein != null && `${r.protein} g protein`, `${r.min} min`].filter(Boolean).join(' · ')));
+    what.append(el('div', 'kind', T.meal(r.meal) + (first.alt ? T.twoChoices : '')), el('div', 'name', r.name),
+      el('div', 'facts', T.facts(r.kcal, r.protein, r.min).filter(Boolean).join(' · ')));
     sum.append(el('div', 'icon', r.icon), what, el('div', 'chev', '›'));
     const rec = el('div', 'recipe');
-    rec.appendChild(el('h4', '', 'Ingredients'));
+    rec.appendChild(el('h4', '', T.ingredients));
     const ul = el('ul'); r.ingredients.forEach((x) => ul.appendChild(el('li', '', x))); rec.appendChild(ul);
-    if (r.staples.length) rec.appendChild(el('div', 'plus', 'Plus: ' + r.staples.join(', ')));
-    rec.appendChild(el('h4', '', 'Steps'));
+    if (r.staples.length) rec.appendChild(el('div', 'plus', T.plus + r.staples.join(T.sep)));
+    rec.appendChild(el('h4', '', T.steps));
     const ol = el('ol'); r.steps.forEach((x) => ol.appendChild(el('li', '', x))); rec.appendChild(ol);
     det.append(sum);
     // Two choices: tap one to see its recipe; totals follow her pick.
@@ -198,7 +235,7 @@ function renderMeals() {
       const row = el('div', 'choice');
       [first, first.alt].forEach((opt, k) => {
         const b = el('button', (k === 1) === (r === first.alt) ? 'on' : '');
-        b.append(el('small', '', k ? 'Choice 2' : 'Choice 1'), document.createTextNode(opt.name));
+        b.append(el('small', '', T.choice(k + 1)), document.createTextNode(opt.name));
         b.onclick = () => { if (k) picks[`${day}-${i}`] = 1; else delete picks[`${day}-${i}`]; localStorage.setItem(pickKey, JSON.stringify(picks)); renderMeals(); document.querySelectorAll('details.meal')[i].open = true; };
         row.appendChild(b);
       });
@@ -215,7 +252,7 @@ function renderGrocery() {
   const g = view.grocery;
   document.querySelectorAll('#daysSeg button').forEach((b) => b.classList.toggle('on', Number(b.dataset.days) === view.days));
   $('schedule').innerHTML = '';
-  if (g.days === 1) $('schedule').appendChild(el('div', '', "Everything for today's 4 meals."));
+  if (g.days === 1) $('schedule').appendChild(el('div', '', T.todayAll));
   g.schedule.forEach((s) => { if (g.days > 1) { const r = el('div'); r.append(el('b', '', s.label + ': '), document.createTextNode(s.meals.join(' · '))); $('schedule').appendChild(r); } });
   $('sections').innerHTML = '';
   g.sections.forEach((sec) => {
@@ -236,17 +273,17 @@ function renderGrocery() {
   });
   const all = g.sections.flatMap((s) => s.items);
   const done = all.filter((i) => checked.has(i.key)).length;
-  $('progress').textContent = done === all.length && all.length ? 'All done! 🎉' : `${done} of ${all.length} checked`;
-  $('pantry').textContent = g.staples.length ? 'Also check you have: ' + g.staples.join(', ') + '.' : '';
+  $('progress').textContent = done === all.length && all.length ? T.allDone : T.checked(done, all.length);
+  $('pantry').textContent = g.staples.length ? T.alsoHave(g.staples.join(T.sep)) : '';
   $('pantry').classList.toggle('hidden', !g.staples.length);
-  $('gTip').textContent = 'Tip: ' + g.tip;
+  $('gTip').textContent = T.tip + g.tip;
 }
 $('clearBtn').onclick = () => { checked.clear(); localStorage.removeItem(checkKey); renderGrocery(); };
 document.querySelectorAll('#daysSeg button').forEach((b) => b.onclick = () => { days = Number(b.dataset.days); load(); });
 
 function renderAll() {
   $('chips').innerHTML = '';
-  [view.goal && '🎯 ' + view.goal, view.targets && `${fmt(view.targets.kcal)} cal${view.targets.protein ? ` · ${view.targets.protein} g protein` : ''} a day`].filter(Boolean)
+  [view.goal && '🎯 ' + view.goal, view.targets && T.perDay(fmt(view.targets.kcal), view.targets.protein)].filter(Boolean)
     .forEach((c) => $('chips').appendChild(el('span', 'chip', c)));
   renderMeals();
   renderGrocery();
@@ -259,10 +296,11 @@ function load() {
     .then((r) => r.ok ? r.json() : Promise.reject())
     .then((v) => {
       view = v;
+      useLang(v.lang === 'zh' ? 'zh' : 'en');
       renderAll();
       if (first) { showTab(params.get('tab') === 'grocery' ? 'grocery' : 'meals'); first = false; }
     })
-    .catch(() => $('empty').classList.remove('hidden'));
+    .catch(() => { useLang(/^zh/i.test(navigator.language) ? 'zh' : 'en'); $('empty').classList.remove('hidden'); });
 }
 load();
 </script>

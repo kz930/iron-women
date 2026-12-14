@@ -3,6 +3,8 @@
 
 // Ingredient dictionary: key -> label, grocery section, words people text for it.
 // diet: 'meat' | 'fish' | 'egg' | 'dairy' marks what vegetarian/vegan/pescatarian skip.
+import { RECIPES_ZH, INGREDIENTS_ZH, STAPLES_ZH, SECTIONS_ZH, amountZh } from './recipes-zh.js';
+
 const INGREDIENTS = {
   chicken: { label: 'chicken breast', section: 'Protein & dairy', re: /chicken/, diet: 'meat' },
   turkey: { label: 'ground turkey', section: 'Protein & dairy', re: /turkey|mince/, diet: 'meat' },
@@ -570,7 +572,7 @@ export function plansForDays({ today, goal = null, seed = 0, avoid = {}, styles 
 }
 
 // Structured grocery list (for the web page and the text version).
-export function groceryData(plans, have = []) {
+export function groceryData(plans, have = [], { zh = false } = {}) {
   const list = Array.isArray(plans) ? plans : [plans];
   const skip = new Set(have);
   const items = new Map();
@@ -596,18 +598,24 @@ export function groceryData(plans, have = []) {
     const key = JSON.stringify(plan);
     sets.set(key, [...(sets.get(key) ?? []), i + 1]);
   });
+  const nameOf = (id) => (zh ? RECIPES_ZH[id]?.name : null) ?? BY_ID[id]?.name;
   const schedule = [...sets].map(([key, d]) => ({
-    label: `${d.length > 1 ? 'Days' : 'Day'} ${d.join(', ')}`,
-    meals: MEALS.map((m) => BY_ID[JSON.parse(key)[m]]?.name).filter(Boolean),
+    label: zh ? `第${d.join('、')}天` : `${d.length > 1 ? 'Days' : 'Day'} ${d.join(', ')}`,
+    meals: MEALS.map((m) => JSON.parse(key)[m]).filter((id) => BY_ID[id]).map(nameOf),
   }));
   const sections = SECTIONS.map((name) => ({
-    name,
-    items: [...items].filter(([k]) => INGREDIENTS[k].section === name).map(([k, e]) => ({ key: k, label: INGREDIENTS[k].label, amount: addAmounts(e.amounts) })),
+    name: zh ? SECTIONS_ZH[name] ?? name : name,
+    items: [...items].filter(([k]) => INGREDIENTS[k].section === name).map(([k, e]) => ({
+      key: k, label: (zh ? INGREDIENTS_ZH[k] : null) ?? INGREDIENTS[k].label, amount: zh ? amountZh(addAmounts(e.amounts)) : addAmounts(e.amounts),
+    })),
   })).filter((x) => x.items.length);
   const days = list.length;
-  const tip = days >= 5 ? 'For a whole week, buy frozen berries and veggies so nothing goes bad.'
+  const tip = zh
+    ? (days >= 5 ? '买一整周的话，浆果和蔬菜买冷冻的，就不会放坏。' : days > 1 ? '晚饭做双份，剩下的带去当午饭。' : '多买一点蛋白质和蔬菜，明天可以再做一次。')
+    : days >= 5 ? 'For a whole week, buy frozen berries and veggies so nothing goes bad.'
     : days > 1 ? 'Cook a double batch at dinner and take the rest for lunch.' : 'Buy a little extra protein and veggies and you can repeat meals tomorrow.';
-  return { days, schedule, sections, staples: [...staples], tip, count: sections.reduce((n, x) => n + x.items.length, 0) };
+  const staplesOut = [...staples].map((x) => (zh ? STAPLES_ZH[x] ?? x : x));
+  return { days, schedule, sections, staples: staplesOut, tip, count: sections.reduce((n, x) => n + x.items.length, 0) };
 }
 
 export function groceryList(plans, have = [], { days = Array.isArray(plans) ? plans.length : 1 } = {}) {
@@ -625,12 +633,18 @@ export function groceryList(plans, have = [], { days = Array.isArray(plans) ? pl
 }
 
 // One recipe as data, for the web page.
-export function recipeDetail(id, { hide = false } = {}) {
+export function recipeDetail(id, { hide = false, zh = false } = {}) {
   const r = BY_ID[id];
   if (!r) return null;
+  const cn = zh ? RECIPES_ZH[r.id] : null;
   return {
-    id: r.id, meal: r.meal, icon: MEAL_ICON[r.meal], name: r.name, min: r.min,
+    id: r.id, meal: r.meal, icon: MEAL_ICON[r.meal], name: cn?.name ?? r.name, min: r.min,
     kcal: hide ? null : r.kcal, protein: hide ? null : r.protein,
-    ingredients: r.ing.map(([k, amt]) => `${amt} ${INGREDIENTS[k].label}`), staples: r.staples, steps: r.steps,
+    ingredients: r.ing.map(([k, amt]) => (cn ? `${INGREDIENTS_ZH[k] ?? INGREDIENTS[k].label} ${amountZh(amt)}` : `${amt} ${INGREDIENTS[k].label}`)),
+    staples: cn ? r.staples.map((x) => STAPLES_ZH[x] ?? x) : r.staples,
+    steps: cn?.steps ?? r.steps,
   };
 }
+
+export const RECIPE_LIST = RECIPES;
+export const INGREDIENT_LIST = INGREDIENTS;

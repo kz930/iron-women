@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { handle, newState, GOALS, FOCUS_LABEL, EQUIPMENT_LABEL, morningMessage, summaryMessage, workoutReminderMessage } from './brain.js';
 import { infoFor, demoUrl } from './exercises.js';
 import { EXERCISES_ZH, FOCUS_ZH, EQUIPMENT_ZH, GOAL_ZH } from './exercises-zh.js';
+import { GOAL_FOOD_TIP_ZH } from './recipes-zh.js';
 import { hashPerson, redact } from './privacy.js';
 import { verifyWebhook, normalizeInbound, sendLinqMessage } from './linq.js';
 import { trackUser, askCoach, askRecipe, askEstimate } from './integrations.js';
@@ -505,11 +506,12 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     const rec = WORKOUT_ID.test(id) ? store.getWorkout(`m:${id}`) : null;
     if (!rec) return null;
     const days = [1, 3, 7].includes(Number(daysParam)) ? Number(daysParam) : rec.days ?? 3;
+    const zh = store.getChat(rec.chatKey)?.lang === 'zh';
     const dayMeals = rec.plans.slice(0, 2).map((plan, i) => {
       const alt = rec.alts?.[i] ?? {};
       const items = MEALS.map((m) => {
-        const r = recipeDetail(plan[m], { hide: rec.hide });
-        if (r && alt[m] && alt[m] !== plan[m]) r.alt = recipeDetail(alt[m], { hide: rec.hide });
+        const r = recipeDetail(plan[m], { hide: rec.hide, zh });
+        if (r && alt[m] && alt[m] !== plan[m]) r.alt = recipeDetail(alt[m], { hide: rec.hide, zh });
         return r;
       }).filter(Boolean);
       return {
@@ -519,9 +521,11 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       };
     });
     return {
-      goal: rec.goal ? GOALS[rec.goal].label : null, tip: GOAL_FOOD_TIP[rec.goal] ?? GOAL_FOOD_TIP.health,
+      lang: zh ? 'zh' : 'en',
+      goal: rec.goal ? (zh ? GOAL_ZH[rec.goal] : GOALS[rec.goal].label) : null,
+      tip: zh ? GOAL_FOOD_TIP_ZH[rec.goal] ?? GOAL_FOOD_TIP_ZH.health : GOAL_FOOD_TIP[rec.goal] ?? GOAL_FOOD_TIP.health,
       hide: !!rec.hide, targets: rec.hide ? null : rec.targets, tab: rec.tab, days,
-      dayMeals, grocery: groceryData(rec.plans.slice(0, days)),
+      dayMeals, grocery: groceryData(rec.plans.slice(0, days), [], { zh }),
     };
   }
 
