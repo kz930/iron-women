@@ -537,9 +537,11 @@ export function workoutReminderMessage(state, { now = new Date(), tz = 'America/
 export function morningMessage(state, { now = new Date(), tz = 'America/Los_Angeles', mealId = null, mealUrl = null } = {}) {
   const userTz = state.reminders?.tz ?? tz;
   const { date } = localTime(now, userTz);
-  const food = handleFood(state, 'meals', now, { mealId, mealUrl });
+  const food = handleFood(state, 'meals', now, { mealId, mealUrl, tz: userTz });
   const link = food?.text.match(/https?:\/\/\S+/)?.[0];
-  const plan = state.food?.plan ?? {};
+  const f = state.food ?? {};
+  const seed = Math.floor(now.getTime() / 86400000) + (f.shift ?? 0);
+  const plan = pickedPlan(state, f.plan ?? {}, mealAlternatives({ goal: state.profile?.goal ?? null, seed, avoid: f.avoid, styles: f.styles }), date).plan;
   const names = MEALS.map((m) => recipeById(plan[m])?.name).filter(Boolean);
   const lines = ['Good morning ☀️ Here\'s your day:', `🍽️ ${names.join(' · ')}`];
   if (link) lines.push(`👉 Recipes and grocery list: ${link}`);
@@ -733,8 +735,21 @@ function readyMeal(t, goal, hide) {
 }
 
 const WORKOUT_WORDS = /workout|\btrain|exercise|\blift|\bgym\b|\bmins?\b|minutes/;
-function handleFood(state, t, now, { mealId = null, mealUrl = null, listUrl = null, askStyle = false } = {}) {
+// Her meal picks on the meal page, saved under her number: { "2026-12-15-dinner": 2 } means choice 2.
+// Day i of a menu made now is the local date i days on, the same dates the meal page shows.
+export function pickedPlan(state, plan, alts, date) {
+  const picks = state.food?.picks ?? {};
+  const out = { ...plan }, other = { ...(alts ?? {}) };
+  for (const m of MEALS) {
+    if (picks[`${date}-${m}`] === 2 && alts?.[m] && plan[m]) { out[m] = alts[m]; other[m] = plan[m]; }
+  }
+  return { plan: out, alts: other };
+}
+const dateAfter = (date, n) => new Date(Date.parse(date + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+
+function handleFood(state, t, now, { mealId = null, mealUrl = null, listUrl = null, askStyle = false, tz = 'America/Los_Angeles' } = {}) {
   const f = (state.food ??= { avoid: {}, shift: 0 });
+  const localDay = localTime(now, state.reminders?.tz ?? tz).date;
   const goal = state.profile?.goal ?? null;
   const today = now.toISOString().slice(0, 10);
   const hide = !!state.profile?.hideNumbers;
@@ -781,10 +796,11 @@ function handleFood(state, t, now, { mealId = null, mealUrl = null, listUrl = nu
     const day = Math.floor(now.getTime() / 86400000) + f.shift;
     const pick = (seed) => ({ goal, seed, avoid: f.avoid, styles: f.styles });
     if (/\btomorrow\b/.test(t)) {
-      const tomorrow = mealPlan(pick(day + 1));
-      return { intent: 'meals_tomorrow', text: formatMealPlan(tomorrow, goal, targetsOf(state), { hide, link: page(3, 'meals'), day: 'Tomorrow', alts: mealAlternatives(pick(day + 1)) }) };
+      const p = pickedPlan(state, mealPlan(pick(day + 1)), mealAlternatives(pick(day + 1)), dateAfter(localDay, 1));
+      return { intent: 'meals_tomorrow', text: formatMealPlan(p.plan, goal, targetsOf(state), { hide, link: page(3, 'meals'), day: 'Tomorrow', alts: p.alts }) };
     }
-    return { intent: 'meals', text: formatMealPlan(plan(), goal, targetsOf(state), { hide, link: page(3, 'meals'), alts: mealAlternatives(pick(day)) }) };
+    const p = pickedPlan(state, plan(), mealAlternatives(pick(day)), localDay);
+    return { intent: 'meals', text: formatMealPlan(p.plan, goal, targetsOf(state), { hide, link: page(3, 'meals'), alts: p.alts }) };
   };
   // Meal page: the app saves this snapshot and the message carries its link.
   const page = (days, tab) => {
@@ -826,7 +842,8 @@ function handleFood(state, t, now, { mealId = null, mealUrl = null, listUrl = nu
     const n = Number(t.match(/\b([1-7])\b/)?.[1]);
     const days = /today|tonight|1 day|one day/.test(t) ? 1 : /week|7 days|seven/.test(t) ? 7 : n || 3;
     const seed = Math.floor(now.getTime() / 86400000) + f.shift;
-    const plans = plansForDays({ today: plan(), goal, seed, avoid: f.avoid, styles: f.styles, days });
+    const plans = plansForDays({ today: plan(), goal, seed, avoid: f.avoid, styles: f.styles, days })
+      .map((p, i) => pickedPlan(state, p, mealAlternatives({ goal, seed: seed + i, avoid: f.avoid, styles: f.styles }), dateAfter(localDay, i)).plan);
     const link = page(days, 'grocery');
     if (link) {
       const n = groceryData(plans).count;
@@ -1050,7 +1067,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
   }
 
   // While answering the body or food questions, those answers are not food requests.
-  const food = ['diet', 'pace', 'style', 'reminders'].includes(state.onboarding) || (state.onboarding === 'body' && /\d/.test(t)) ? null : handleFood(state, t, now, { mealId, mealUrl, listUrl, askStyle: true });
+  const food = ['diet', 'pace', 'style', 'reminders'].includes(state.onboarding) || (state.onboarding === 'body' && /\d/.test(t)) ? null : handleFood(state, t, now, { mealId, mealUrl, listUrl, askStyle: true, tz });
   if (food) return out(food.intent, food.text);
 
   // Onboarding: 3 quick questions. A real workout request jumps straight to the workout.
@@ -1096,7 +1113,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
         if (state.styleThenMeals) {
           const which = state.styleThenMeals === 'tomorrow' || /明天|\btomorrow\b/.test(t) ? 'meals tomorrow' : 'meals';
           delete state.styleThenMeals;
-          const meals = handleFood(state, which, now, { mealId, mealUrl });
+          const meals = handleFood(state, which, now, { mealId, mealUrl, tz });
           return out('meals', got + '\n\n' + meals.text);
         }
         return out('food_style', got + '\nText MEALS to see your new menu.');

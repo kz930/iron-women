@@ -246,3 +246,26 @@ test('food that is already cooked gets a plate, and "I don\'t have X" changes th
   assert.ok(no.state.food.ideas.every((i) => !i.missing.includes('broccoli')));
   assert.equal(say('I had beef stew, rice, salad').intent, 'eatlog');
 });
+
+test('meal picks are saved under her number: page, new links and messages all use them', async () => {
+  const config = { ...configFromEnv({}), personHashSecret: 'x', publicBaseUrl: 'https://iron.example' };
+  const store = new Store(null);
+  const app = createApp({ config, store, fetchImpl: async () => ({ ok: true }), now: () => NOW });
+  const say = async (text) => (await app.brain({ text, session: 'pick' })).body.replies.join('\n');
+  await say('skip'); await say('meals');
+  const id = (await say('skip')).match(/\/m\/([A-Za-z0-9_-]{12})/)[1];
+  const view = app.mealView(id);
+  const today = view.dayMeals[0], dinner = today.items.find((r) => r.meal === 'dinner');
+  assert.equal(app.savePick(id, { date: today.date, meal: 'dinner', choice: 2 }).status, 200);
+  assert.equal(app.savePick(id, { date: 'x', meal: 'dinner', choice: 2 }).status, 400);
+  // The same page, and a brand-new link, both know the pick.
+  assert.ok(app.mealView(id).picks.includes(`${today.date}-dinner`));
+  const msg = await say('meals');
+  const id2 = msg.match(/\/m\/([A-Za-z0-9_-]{12})/)[1];
+  assert.ok(app.mealView(id2).picks.includes(`${today.date}-dinner`));
+  // The message shows her pick first, the other dish as the second choice.
+  assert.match(msg, new RegExp(`Dinner: ${dinner.alt.name.replace(/[()&]/g, '.')}[^\\n]*\\n {3}or: ${dinner.name.replace(/[()&]/g, '.')}`));
+  // Back to choice 1.
+  app.savePick(id, { date: today.date, meal: 'dinner', choice: 1 });
+  assert.equal(app.mealView(id).picks.length, 0);
+});

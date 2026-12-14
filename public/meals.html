@@ -170,9 +170,20 @@ function useLang(lang) {
 const checkKey = 'iw-groc-' + id;
 const checked = new Set(JSON.parse(localStorage.getItem(checkKey) || '[]'));
 // Which of the two choices she picked for each meal, per day: kept on this phone.
-// Saved by date and meal ("2026-12-16-dinner"), not by link: a new link from the coach keeps her picks.
-const pickKey = 'iw-picks';
-const picks = JSON.parse(localStorage.getItem(pickKey) || '{}');
+// Saved under her number by date and meal ("2026-12-16-dinner"): every link, phone and message agrees.
+let picks = {};
+async function savePick(date, meal, choice) {
+  const res = await fetch(`/api/m/${encodeURIComponent(id)}/pick`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date, meal, choice }) });
+  return res.ok;
+}
+// Picks from the first version of this page lived only on this phone: send them up once.
+async function moveOldPicks() {
+  const old = JSON.parse(localStorage.getItem('iw-picks') || '{}');
+  const mine = Object.keys(old).filter((k) => !picks[k] && view.dayMeals.some((d) => k.startsWith(d.date + '-')));
+  for (const k of mine) await savePick(k.slice(0, 10), k.slice(11), 2);
+  localStorage.removeItem('iw-picks');
+  return mine.length;
+}
 const pickOf = (d, r) => `${d.date}-${r.meal}`;
 const chosen = (d, i) => (picks[pickOf(d, d.items[i])] && d.items[i].alt ? d.items[i].alt : d.items[i]);
 // The week starts on her today: days already gone are hidden, and the grocery list shops from today.
@@ -187,8 +198,7 @@ function dayLabel(d) {
 function groceryQuery() {
   if (!view) return '';
   const from = todayIdx();
-  const p = view.dayMeals.flatMap((d, i) => d.items.filter((r) => r.alt && picks[pickOf(d, r)]).map((r) => `${i}-${r.meal}`));
-  return `&from=${from}` + (p.length ? '&picks=' + p.join(',') : '');
+  return `&from=${from}`;
 }
 const dayTotals = (d) => d.items.reduce((t, _, i) => { const r = chosen(d, i); return { kcal: t.kcal + (r.kcal ?? 0), protein: t.protein + (r.protein ?? 0) }; }, { kcal: 0, protein: 0 });
 
@@ -256,12 +266,11 @@ function renderMeals() {
       [first, first.alt].forEach((opt, k) => {
         const b = el('button', (k === 1) === (r === first.alt) ? 'on' : '');
         b.append(el('small', '', T.choice(k + 1)), document.createTextNode(opt.name));
-        b.onclick = () => {
+        b.onclick = async () => {
           const key = pickOf(d, first);
           if (k) picks[key] = 1; else delete picks[key];
-          localStorage.setItem(pickKey, JSON.stringify(picks));
           renderMeals(); document.querySelectorAll('details.meal')[i].open = true;
-          load(); // the grocery list follows the pick
+          if (await savePick(d.date, first.meal, k + 1)) load(); // the grocery list follows the pick
         };
         row.appendChild(b);
       });
@@ -321,8 +330,10 @@ function load() {
   const known = !!view;
   fetch(`/api/m/${encodeURIComponent(id)}?days=${days || ''}${groceryQuery()}`)
     .then((r) => r.ok ? r.json() : Promise.reject())
-    .then((v) => {
+    .then(async (v) => {
       view = v;
+      picks = Object.fromEntries((v.picks ?? []).map((k) => [k, 1]));
+      if (!known && await moveOldPicks()) return load();
       useLang(v.lang === 'zh' ? 'zh' : 'en');
       if (first) { day = todayIdx(); }
       if (known) renderGrocery(); else renderAll(); // a refresh for the list leaves the open recipe as it is

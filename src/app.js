@@ -512,7 +512,10 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     const zh = chat?.lang === 'zh';
     const start = localTime(new Date(rec.createdAt ?? now()), chat?.reminders?.tz ?? config.tz).date;
     const dateOf = (i) => new Date(Date.parse(start + 'T12:00:00Z') + i * 86400000).toISOString().slice(0, 10);
+    // Her picks are saved under her number by date; a picks= list from an older page still counts.
+    const saved = chat?.food?.picks ?? {};
     const picked = new Set(String(picksParam).split(',').filter((p) => /^[0-6]-(breakfast|lunch|dinner|snack)$/.test(p)));
+    rec.plans.forEach((_, i) => MEALS.forEach((m) => { if (saved[`${dateOf(i)}-${m}`] === 2) picked.add(`${i}-${m}`); }));
     const chosenPlans = rec.plans.map((plan, i) => Object.fromEntries(MEALS.filter((m) => plan[m]).map((m) => {
       const alt = rec.alts?.[i]?.[m];
       return [m, picked.has(`${i}-${m}`) && alt ? alt : plan[m]];
@@ -536,6 +539,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       goal: rec.goal ? (zh ? GOAL_ZH[rec.goal] : GOALS[rec.goal].label) : null,
       tip: zh ? GOAL_FOOD_TIP_ZH[rec.goal] ?? GOAL_FOOD_TIP_ZH.health : GOAL_FOOD_TIP[rec.goal] ?? GOAL_FOOD_TIP.health,
       hide: !!rec.hide, targets: rec.hide ? null : rec.targets, tab: rec.tab, days,
+      picks: [...picked].map((p) => `${dateOf(Number(p[0]))}-${p.slice(2)}`),
       dayMeals, from, grocery: groceryData(chosenPlans.slice(from, from + days), [], { zh }),
     };
   }
@@ -573,6 +577,25 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
         };
       }),
     };
+  }
+
+  // Meal page: she picked choice 1 or 2 for one meal on one day. Saved under her number, so every
+  // new link, other phones and the coach's messages use the same dish.
+  function savePick(id, body) {
+    const rec = WORKOUT_ID.test(id) ? store.getWorkout(`m:${id}`) : null;
+    if (!rec) return { status: 404, body: { error: 'not_found' } };
+    const date = String(body?.date ?? ''), meal = String(body?.meal ?? ''), choice = Number(body?.choice);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !MEALS.includes(meal) || ![1, 2].includes(choice)) return { status: 400, body: { error: 'bad_pick' } };
+    const state = store.getChat(rec.chatKey);
+    if (!state) return { status: 404, body: { error: 'not_found' } };
+    const f = (state.food ??= { avoid: {}, shift: 0 });
+    const picks = (f.picks ??= {});
+    if (choice === 2) picks[`${date}-${meal}`] = 2; else delete picks[`${date}-${meal}`];
+    // Keep two weeks back at most.
+    const oldest = new Date(now().getTime() - 14 * 86400000).toISOString().slice(0, 10);
+    for (const k of Object.keys(picks)) if (k.slice(0, 10) < oldest) delete picks[k];
+    store.setChat(rec.chatKey, state);
+    return { status: 200, body: { ok: true } };
   }
 
   // "I finished" on the page: logs the workout the same way as replying DONE in iMessage.
@@ -630,6 +653,13 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       if (req.method === 'GET' && mApi) {
         const view = mealView(mApi[1], url.searchParams.get('days'), { from: url.searchParams.get('from'), picks: url.searchParams.get('picks') });
         return view ? send(200, view) : send(404, { error: 'not_found' });
+      }
+      const mPick = url.pathname.match(/^\/api\/m\/([^/]+)\/pick$/);
+      if (req.method === 'POST' && mPick) {
+        let body = {};
+        try { body = JSON.parse((await readBody(req, 2_000)).toString('utf8') || '{}'); } catch { return send(400, { error: 'bad_json' }); }
+        const r = savePick(mPick[1], body);
+        return send(r.status, r.body);
       }
       const wApi = url.pathname.match(/^\/api\/w\/([^/]+)$/);
       if (req.method === 'GET' && wApi) {
@@ -703,7 +733,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     }
   }
 
-  return { http, linqWebhook, brain, reply, workoutView, finishWorkout, mealView, runSchedule, fridgeDemo, listView, meView };
+  return { http, linqWebhook, brain, reply, workoutView, finishWorkout, mealView, savePick, runSchedule, fridgeDemo, listView, meView };
 }
 
 function readBody(req, limit) {
