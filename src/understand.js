@@ -11,7 +11,7 @@ Turn the message into 1 or 2 commands from this list, filled in with her details
 Commands (copy the shape exactly, in English):
 WORKOUTS
 - "<N> min at home <body part>" / "<N> min dumbbells <body part>" / "<N> min at the gym" : she wants a workout now. <N> is HER number of minutes
-- "next workout" : she asks what to do today or tomorrow, or wants a plan, but gives no minutes
+- "next workout" : she asks what WORKOUT or exercise to do today or tomorrow (练什么, 做什么运动), but gives no minutes
 - "done" / "done too easy" / "done too hard" : she finished the workout
 - "ran <N> min" / "walked <N> min" / "did yoga <N> min" : log a workout she did on her own
 - "skip" : she is resting today
@@ -21,7 +21,7 @@ FOOD
 - "it was <breakfast|lunch|dinner|snack|dessert>" : the food she just logged was a different meal
 - "undo" : remove the last food she logged
 - "calories today" : what she ate today and the total
-- "meals" : ideas for what to eat today
+- "meals" / "meals tomorrow" : what to eat today / tomorrow (吃什么, what should I eat), meal ideas or a meal plan
 - "I have <ingredients>" : dinner ideas from her fridge
 - "grocery list"
 BODY
@@ -33,7 +33,7 @@ REMINDERS
 OTHER
 - "stats" / "dashboard" (charts of her progress) / "settings" / "help"
 
-Rules: never invent foods, numbers or times she did not say. Copy her numbers exactly (20 stays 20). Use dates as she said them. If she says "tomorrow at 7" for a workout, use "workout 7am". Use a reminder command only when she asks to be reminded or gives a time. A question like "what should I do tomorrow?" or "明天做什么运动" is "next workout", never a reminder.
+Rules: never invent foods, numbers or times she did not say. Copy her numbers exactly (20 stays 20). Use dates as she said them. If she says "tomorrow at 7" for a workout, use "workout 7am". Use a reminder command only when she asks to be reminded or gives a time. A question like "what should I do tomorrow?" or "明天做什么运动" is "next workout", never a reminder. A question about eating ("明天吃什么", "what should I eat") is "meals", never a workout.
 If a message mixes a command and a question, give the command. If unsure, reply {"chat":true}.`;
 
 const CJK = /[㐀-鿿]/;
@@ -76,6 +76,11 @@ export async function understand({ fetchImpl, baseUrl, apiKey, model, text, just
 // A minute count or amount the model wrote must be one she wrote. Times like "7am" may come from words ("早上7点").
 export function keepHerNumbers(route, text) {
   if (!route?.commands) return route;
+  // Asking what to eat is never a workout.
+  if (/吃|早餐|早饭|午餐|午饭|晚餐|晚饭|宵夜|\b(eat|food|meals?|breakfast|lunch|dinner)\b/i.test(String(text))) {
+    const food = /明天|\btomorrow\b/i.test(String(text)) ? 'meals tomorrow' : 'meals';
+    route = { commands: route.commands.map((c) => (c === 'next workout' ? food : c)) };
+  }
   // A reminder time needs a time in her words: a number, 七点, am/pm, noon... Never one the model made up.
   const saysTime = /\d|[一二三四五六七八九十两]\s*点|\b(am|pm|noon|midnight)\b|中午|半夜/i.test(String(text));
   if (!saysTime && route.commands.some((c) => /^(workout|morning|summary)\s+\d/i.test(c))) return null;

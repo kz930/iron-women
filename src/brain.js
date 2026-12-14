@@ -3,7 +3,7 @@ import { parseMovePrefs, mergeMovePrefs, avoids, likes, hasMovePrefs, describeMo
 import { infoFor } from './exercises.js';
 import {
   parsePantry, parseDiet, describeAvoid, unusedAvoids, recipesFromPantry, formatRecipe,
-  mealPlan, formatMealPlan, recipeById, groceryList, groceryData, plansForDays, MEALS, parseStyles, describeStyles, parseOtherStyle, labelOf,
+  mealPlan, mealAlternatives, formatMealPlan, recipeById, groceryList, groceryData, plansForDays, MEALS, parseStyles, describeStyles, parseOtherStyle, labelOf,
 } from './food.js';
 import { parseEatOut, describeItem } from './eatout.js';
 import { builtInIdeas, splitHaveLacking, formatIdeas, formatPick } from './fridge.js';
@@ -776,6 +776,16 @@ function handleFood(state, t, now, { mealId = null, mealUrl = null, listUrl = nu
     }
     return f.plan;
   };
+  // "明天吃什么": tomorrow's menu, the same one as the Tomorrow tab on the meal page.
+  const showMeals = () => {
+    const day = Math.floor(now.getTime() / 86400000) + f.shift;
+    const pick = (seed) => ({ goal, seed, avoid: f.avoid, styles: f.styles });
+    if (/\btomorrow\b/.test(t)) {
+      const tomorrow = mealPlan(pick(day + 1));
+      return { intent: 'meals_tomorrow', text: formatMealPlan(tomorrow, goal, targetsOf(state), { hide, link: page(3, 'meals'), day: 'Tomorrow', alts: mealAlternatives(pick(day + 1)) }) };
+    }
+    return { intent: 'meals', text: formatMealPlan(plan(), goal, targetsOf(state), { hide, link: page(3, 'meals'), alts: mealAlternatives(pick(day)) }) };
+  };
   // Meal page: the app saves this snapshot and the message carries its link.
   const page = (days, tab) => {
     if (!mealId || !mealUrl) return null;
@@ -833,7 +843,7 @@ function handleFood(state, t, now, { mealId = null, mealUrl = null, listUrl = nu
     }
     f.shift += 1;
     f.plan = null;
-    return { intent: 'meals', text: formatMealPlan(plan(), goal, targetsOf(state), { hide, link: page(3, 'meals') }) };
+    return showMeals();
   }
 
   const mealWord = t.match(/^(breakfast|lunch|dinner|snack)( recipe| please)?[.!?]?$|recipe for (breakfast|lunch|dinner|snack)|how (?:do i|to) make (?:the |my )?(breakfast|lunch|dinner|snack)/);
@@ -874,10 +884,10 @@ function handleFood(state, t, now, { mealId = null, mealUrl = null, listUrl = nu
     // First time they ask for meals: one quick question about the food they like.
     if (askStyle && f.styles === undefined && !f.styleAsked) {
       f.styleAsked = true;
-      state.onboarding = 'style'; state.styleOnly = true; state.styleThenMeals = true;
+      state.onboarding = 'style'; state.styleOnly = true; state.styleThenMeals = /\btomorrow\b/.test(t) ? 'tomorrow' : true;
       return { intent: 'onboard_style', text: 'Quick question first, so the menu fits you 😋\n' + STYLE_Q + '\nOr reply SKIP.' };
     }
-    return { intent: 'meals', text: formatMealPlan(plan(), goal, targetsOf(state), { hide, link: page(3, 'meals') }) };
+    return showMeals();
   }
   return null;
 }
@@ -1064,7 +1074,8 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       return out('onboard_reminders', REMIND_Q);
     }
     if (state.onboarding === 'style') {
-      let styles = /^skip\b/.test(t) ? [] : parseStyles(t);
+      // A question instead of an answer ("明天早餐吃什么好?"): don't ask again, just mix everything and show the meals.
+      let styles = /^skip\b/.test(t) || /[?？]|什么|\bwhat\b/.test(t) ? [] : parseStyles(t);
       const f = (state.food ??= { avoid: {}, shift: 0 });
       let got;
       if (!styles) {
@@ -1082,8 +1093,9 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       if (state.styleOnly) {
         state.onboarding = null; delete state.styleOnly;
         if (state.styleThenMeals) {
+          const which = state.styleThenMeals === 'tomorrow' || /明天|\btomorrow\b/.test(t) ? 'meals tomorrow' : 'meals';
           delete state.styleThenMeals;
-          const meals = handleFood(state, 'meals', now, { mealId, mealUrl });
+          const meals = handleFood(state, which, now, { mealId, mealUrl });
           return out('meals', got + '\n\n' + meals.text);
         }
         return out('food_style', got + '\nText MEALS to see your new menu.');

@@ -116,3 +116,48 @@ test('"next workout" plans from her last workout, on another body part', async (
   assert.equal(r.state.active.focus, 'upper');
   assert.match(r.replies.join('\n'), /good next workout/);
 });
+
+test('asking what to eat goes to meals, never a workout', async () => {
+  const { keepHerNumbers } = await import('../src/understand.js');
+  assert.deepEqual(keepHerNumbers({ commands: ['next workout'] }, '明天吃什么'), { commands: ['meals tomorrow'] });
+  assert.deepEqual(keepHerNumbers({ commands: ['next workout'] }, 'what should I eat today?'), { commands: ['meals'] });
+  assert.deepEqual(keepHerNumbers({ commands: ['next workout'] }, '明天做什么运动'), { commands: ['next workout'] });
+});
+
+test('"meals tomorrow" shows tomorrow\'s menu', async () => {
+  const { handle, newState } = await import('../src/brain.js');
+  const opts = { now: new Date('2026-12-13T18:00:00Z'), tz: 'America/Los_Angeles' };
+  let st = { ...newState(), profile: { skipped: true }, food: { avoid: {}, shift: 0, styles: [] } };
+  const r = handle(st, 'meals tomorrow', opts);
+  assert.equal(r.intent, 'meals_tomorrow');
+  assert.match(r.replies[0], /Tomorrow's meals/);
+  const today = handle(r.state, 'meals', opts);
+  assert.match(today.replies[0], /Today's meals/);
+  assert.notEqual(today.replies[0].split('\n')[3], r.replies[0].split('\n')[3]);
+});
+
+test('each meal offers a second choice, different from today\'s and tomorrow\'s', async () => {
+  const { mealPlan, mealAlternatives, MEALS } = await import('../src/food.js');
+  for (let seed = 0; seed < 30; seed++) {
+    const today = mealPlan({ seed }), tomorrow = mealPlan({ seed: seed + 1 }), alt = mealAlternatives({ seed });
+    for (const m of MEALS) {
+      assert.ok(alt[m], `${m} has a second choice`);
+      assert.notEqual(alt[m], today[m]);
+      assert.notEqual(alt[m], tomorrow[m]);
+    }
+  }
+  const { handle, newState } = await import('../src/brain.js');
+  const st = { ...newState(), profile: { skipped: true }, food: { avoid: {}, shift: 0, styles: [] } };
+  const r = handle(st, 'meals', { now: new Date('2026-12-13T18:00:00Z'), tz: 'America/Los_Angeles' });
+  assert.equal((r.replies[0].match(/^ {3}or: /gm) ?? []).length, 4);
+});
+
+test('asking about tomorrow, then answering the cuisine question, shows tomorrow', async () => {
+  const { handle, newState } = await import('../src/brain.js');
+  const opts = { now: new Date('2026-12-13T18:00:00Z'), tz: 'America/Los_Angeles' };
+  let st = { ...newState(), profile: { skipped: true } };
+  const q = handle(st, 'meals tomorrow', opts);
+  assert.equal(q.intent, 'onboard_style');
+  const a = handle(q.state, '都行', opts);
+  assert.match(a.replies.join('\n'), /Tomorrow's meals/);
+});

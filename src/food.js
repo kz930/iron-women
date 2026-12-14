@@ -298,19 +298,19 @@ export const STYLES = {
 const STYLE_ORDER = ['asian', 'mexican', 'mediterranean', 'indian', 'american'];
 export function parseStyles(t) {
   const out = new Set();
-  if (/^\s*6\s*$|\b(anything|everything|all of (them|it)|no preference|any)\b/.test(t)) return [];
+  if (/^\s*6\s*$|\b(anything|everything|all of (them|it)|no preference|any)\b|都行|都可以|随便|什么都|无所谓|都喜欢/.test(t)) return [];
   for (const d of t.match(/\b[1-5]\b/g) ?? []) out.add(STYLE_ORDER[Number(d) - 1]);
-  if (/chinese|asian|japanese|korean|thai|vietnam|taiwan|cantonese|sichuan|szechuan|hong kong|filipino|malaysian|indonesian|singapore|sushi|ramen|noodle|stir.?fry|dim sum/.test(t)) out.add('asian');
-  if (/mexican|latin|tex.?mex|tacos?|burrito|salvador|peruvian|colombian|caribbean|cuban|puerto ric/.test(t)) out.add('mexican');
-  if (/mediterranean|greek|italian|middle eastern|lebanese|turkish|persian|israeli|moroccan|spanish|pasta|falafel/.test(t)) out.add('mediterranean');
-  if (/indian|curry|south asian|pakistani|bangladeshi|sri lank|nepal/.test(t)) out.add('indian');
-  if (/american|simple|classic|western|basic|comfort|southern|bbq|barbecue|burgers?|sandwich/.test(t)) out.add('american');
+  if (/chinese|asian|japanese|korean|thai|vietnam|taiwan|cantonese|sichuan|szechuan|hong kong|filipino|malaysian|indonesian|singapore|sushi|ramen|noodle|stir.?fry|dim sum|中(?!东)|亚洲|日式|日本|韩|泰|越南|粤|川|面/.test(t)) out.add('asian');
+  if (/mexican|latin|tex.?mex|tacos?|burrito|salvador|peruvian|colombian|caribbean|cuban|puerto ric|墨西哥|拉丁/.test(t)) out.add('mexican');
+  if (/mediterranean|greek|italian|middle eastern|lebanese|turkish|persian|israeli|moroccan|spanish|pasta|falafel|地中海|意大利|意式|希腊|中东/.test(t)) out.add('mediterranean');
+  if (/indian|curry|south asian|pakistani|bangladeshi|sri lank|nepal|印度|咖喱/.test(t)) out.add('indian');
+  if (/american|simple|classic|western|basic|comfort|southern|bbq|barbecue|burgers?|sandwich|美式|简单|西餐|汉堡/.test(t)) out.add('american');
   return out.size ? [...out] : null;
 }
 
 // A style we have no recipes for ("French", "Ethiopian"): keep their words, so we can be honest about it.
 export function parseOtherStyle(t) {
-  const w = String(t).toLowerCase().replace(/^(7|other)\b[\s:,.-]*/, '').replace(/\b(i (like|love|prefer|want)|food|dishes|meals|cuisine|please|and|more|only)\b/g, ' ').replace(/[^a-z ' -]/g, ' ').replace(/\s+/g, ' ').trim();
+  const w = String(t).toLowerCase().replace(/^(7|other)\b[\s:,.-]*/, '').replace(/\b(i (like|love|prefer|want)|food|dishes|meals|cuisine|please|and|more|only)\b/g, ' ').replace(/[^a-z㐀-鿿 ' -]/g, ' ').replace(/\s+/g, ' ').trim();
   return w && w.length <= 30 && w.split(' ').length <= 4 ? w : null;
 }
 export const describeStyles = (styles) => (styles?.length ? styles.map((s) => STYLES[s]).join(', ') : 'everything');
@@ -453,7 +453,16 @@ export function formatRecipe(r, have = [], { hide = false } = {}) {
 }
 
 // ---------- 2. A day of meals matched to the goal
-export function mealPlan({ goal = null, seed = 0, avoid = {}, styles = [] } = {}) {
+export function mealPlan(opts = {}) {
+  return pickMeals(opts, 0);
+}
+
+// A second choice for each meal, from the same menu pool, far from today's pick (and from tomorrow's).
+export function mealAlternatives(opts = {}) {
+  return pickMeals(opts, 'alt');
+}
+
+function pickMeals({ goal = null, seed = 0, avoid = {}, styles = [] } = {}, which) {
   const plan = {};
   for (const [mi, meal] of MEALS.entries()) {
     const pool = RECIPES.filter((r) => r.meal === meal && recipeOk(r, avoid));
@@ -469,17 +478,23 @@ export function mealPlan({ goal = null, seed = 0, avoid = {}, styles = [] } = {}
       list = liked.length >= 7 ? liked : [...liked, ...others.slice(0, Math.max(2, Math.ceil(liked.length / 2)))];
     }
     // A new recipe each day: walk through the list, so nothing repeats until the list runs out.
-    if (list.length) plan[meal] = shuffled(list, mi + 1)[(((seed + mi * 3) % list.length) + list.length) % list.length].id;
+    if (!list.length) continue;
+    const i = (((seed + mi * 3) % list.length) + list.length) % list.length;
+    const step = which === 'alt' ? Math.max(2, Math.floor(list.length / 2)) % list.length : 0;
+    if (which === 'alt' && !step) continue; // only one recipe fits: no second choice
+    plan[meal] = shuffled(list, mi + 1)[(i + step) % list.length].id;
   }
   return plan;
 }
 
-export function formatMealPlan(plan, goal, targets = null, { hide = false, link = null } = {}) {
-  const lines = [`🍽️ Today's meals${goal ? ` · 🎯 ${{ fat_loss: 'Lose fat', muscle: 'Build muscle', strength: 'Get stronger', health: 'Feel healthier' }[goal]}` : ''}`];
+export function formatMealPlan(plan, goal, targets = null, { hide = false, link = null, day = 'Today', alts = null } = {}) {
+  const lines = [`🍽️ ${day}'s meals${goal ? ` · 🎯 ${{ fat_loss: 'Lose fat', muscle: 'Build muscle', strength: 'Get stronger', health: 'Feel healthier' }[goal]}` : ''}`];
   lines.push(GOAL_FOOD_TIP[goal] ?? GOAL_FOOD_TIP.health, '');
   for (const meal of MEALS) {
     const r = BY_ID[plan[meal]];
     if (r) lines.push(`${MEAL_ICON[meal]} ${meal[0].toUpperCase() + meal.slice(1)}: ${r.name} (${hide ? `${r.min} min` : `~${r.kcal} cal, ${r.protein} g protein`})`);
+    const a = alts && alts[meal] !== plan[meal] ? BY_ID[alts[meal]] : null;
+    if (r && a) lines.push(`   or: ${a.name} (${hide ? `${a.min} min` : `~${a.kcal} cal`})`);
   }
   if (!hide) {
     const sum = (k) => Object.values(plan).reduce((n, id) => n + (BY_ID[id]?.[k] ?? 0), 0);
