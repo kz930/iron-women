@@ -302,7 +302,7 @@ const DIET_Q =
   'Or tell me allergies, like "no peanuts" or "allergic to eggs". Reply SKIP to skip.';
 
 const WELCOME =
-  "Hi! I'm your Iron Women coach 💪\n" +
+  "Hi! I'm your Iron Women coach 💪 (中文？发「中文」)\n" +
   'A few quick questions so your workouts and meals fit you (the last few are optional). Reply with a number, or text SKIP.\n\n' +
   GOAL_Q;
 
@@ -578,6 +578,7 @@ function settingsMessage(state, tz) {
     `4️⃣ Food style: ${f.styleWish ?? (f.styles === undefined ? 'not set' : describeStyles(f.styles))}`,
     `5️⃣ Daily check-ins: ${r?.on ? `☀️ ${r.morning != null ? fmtClock(r.morning) : 'off'} · 💪 ${r.workout != null ? fmtClock(r.workout) : 'off'} · 🌙 ${r.evening != null ? fmtClock(r.evening) : 'off'} (${zone})` : 'off'}`,
     `6️⃣ Show calories: ${p.hideNumbers ? 'off' : 'on'}`,
+    `🌐 Language: ${state.lang === 'zh' ? 'Chinese (text English to switch)' : 'English (text 中文 for Chinese)'}`,
     `🏃 Moves: ${describeMovePrefs(state.moves) || 'no preferences yet'} (say "no lunges", "bad knees", "I love squats" or CLEAR MOVES)`,
     'DELETE MY DATA erases your height, weight and age. STOP turns everything off.',
   ].join('\n');

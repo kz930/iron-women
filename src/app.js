@@ -11,7 +11,7 @@ import { logItems, localTime } from './daily.js';
 import { guessMeal, movedToday } from './moves.js';
 import { fridgeIdeas, formatIdeas } from './fridge.js';
 import { badgeText } from './nebius.js';
-import { shouldUnderstand, understand, detectLang, toChinese } from './understand.js';
+import { shouldUnderstand, understand, detectLang, toChinese, langCommand, LANG_REPLY } from './understand.js';
 import { analyzeFoodPhoto, downloadPhoto, parseDataUrl, photoReplyLines, mealName, DEFAULT_VISION_MODEL } from './vision.js';
 import { parseDiet } from './food.js';
 import { describeAvoid, recipeDetail, groceryData, GOAL_FOOD_TIP, MEALS } from './food.js';
@@ -234,10 +234,15 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
   // Everyday sentences ("it's dessert, not a meal", "我要睡了 明天跑步"): the model on Nebius picks the bot's
   // command(s), then the tested rules carry them out. Short exact commands and setup answers go straight to the rules.
   async function reply(chatKey, text, { keepLang = false } = {}) {
+    // "中文" / "English": she sets the reply language. Nothing else changes it after her first message.
+    const wanted = keepLang ? null : langCommand(text);
+    if (wanted) {
+      setLang(chatKey, wanted);
+      return { intent: 'language', replies: [LANG_REPLY[wanted]] };
+    }
     const out = await replyEnglish(chatKey, text);
-    // Reply in her language: remembered per chat, so "DONE" after Chinese messages still gets Chinese.
     let state = store.getChat(chatKey);
-    const lang = keepLang ? (state?.lang ?? 'en') : detectLang(text, state?.lang); // page buttons say nothing about her language
+    const lang = detectLang(text, state?.lang);
     // A first "你好" may only get a chat answer, which saves nothing: keep her language anyway, so START is in Chinese.
     if (!state && lang === 'zh') state = newState();
     if (state && state.lang !== lang) { state.lang = lang; store.setChat(chatKey, state); }
@@ -247,6 +252,12 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       if (zh) return { ...out, replies: zh };
     }
     return out;
+  }
+
+  function setLang(chatKey, lang) {
+    const state = store.getChat(chatKey) ?? newState();
+    state.lang = lang;
+    store.setChat(chatKey, state);
   }
 
   async function replyEnglish(chatKey, text) {
@@ -653,6 +664,16 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       if (req.method === 'GET' && mApi) {
         const view = mealView(mApi[1], url.searchParams.get('days'), { from: url.searchParams.get('from'), picks: url.searchParams.get('picks') });
         return view ? send(200, view) : send(404, { error: 'not_found' });
+      }
+      // Language switch on the workout and meal pages: saved under her number, like texting 中文 / English.
+      if (req.method === 'POST' && url.pathname === '/api/lang') {
+        let body = {};
+        try { body = JSON.parse((await readBody(req, 1_000)).toString('utf8') || '{}'); } catch { return send(400, { error: 'bad_json' }); }
+        const id = String(body.id ?? '');
+        const rec = !WORKOUT_ID.test(id) ? null : body.page === 'm' ? store.getWorkout(`m:${id}`) : body.page === 'w' ? store.getWorkout(id) : null;
+        if (!rec?.chatKey || !['zh', 'en'].includes(body.lang)) return send(400, { error: 'bad_request' });
+        setLang(rec.chatKey, body.lang);
+        return send(200, { ok: true, lang: body.lang });
       }
       const mPick = url.pathname.match(/^\/api\/m\/([^/]+)\/pick$/);
       if (req.method === 'POST' && mPick) {

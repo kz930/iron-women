@@ -85,6 +85,7 @@
   .empty { padding: 120px 24px; text-align: center; color: var(--muted); }
   .foot { color: var(--muted); font-size: .78rem; text-align: center; margin-top: 26px; }
   button:focus-visible, summary:focus-visible { outline: 3px solid var(--brand-2); outline-offset: 2px; }
+  .lang-btn { position: absolute; top: 22px; right: 18px; border: 1.5px solid rgba(255,255,255,.55); background: rgba(255,255,255,.12); color: #fff; border-radius: 999px; padding: 5px 12px; font: inherit; font-size: .82rem; font-weight: 700; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -124,6 +125,23 @@
 
 <script>
 const id = location.pathname.split('/').pop();
+// Language switch: saved under her number (same as texting 中文 / English), then the page reloads in it.
+function langButton(page, lang) {
+  const b = document.createElement('button');
+  b.className = 'lang-btn';
+  b.textContent = lang === 'zh' ? 'English' : '中文';
+  b.setAttribute('aria-label', lang === 'zh' ? 'Switch to English' : '切换到中文');
+  b.onclick = async () => {
+    b.disabled = true;
+    const res = await fetch('/api/lang', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page, id, lang: lang === 'zh' ? 'en' : 'zh' }) }).catch(() => null);
+    if (res?.ok) location.reload(); else b.disabled = false;
+  };
+  const hero = document.querySelector('.hero');
+  if (!hero) return;
+  hero.style.position = 'relative';
+  hero.querySelector('.lang-btn')?.remove();
+  hero.appendChild(b);
+}
 const params = new URLSearchParams(location.search);
 const $ = (x) => document.getElementById(x);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -335,6 +353,7 @@ function load() {
       picks = Object.fromEntries((v.picks ?? []).map((k) => [k, 1]));
       if (!known && await moveOldPicks()) return load();
       useLang(v.lang === 'zh' ? 'zh' : 'en');
+      if (!known) langButton('m', v.lang);
       if (first) { day = todayIdx(); }
       if (known) renderGrocery(); else renderAll(); // a refresh for the list leaves the open recipe as it is
       if (first) { showTab(params.get('tab') === 'grocery' ? 'grocery' : 'meals'); first = false; }

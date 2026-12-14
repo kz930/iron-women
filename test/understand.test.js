@@ -161,3 +161,26 @@ test('asking about tomorrow, then answering the cuisine question, shows tomorrow
   const a = handle(q.state, '都行', opts);
   assert.match(a.replies.join('\n'), /Tomorrow's meals/);
 });
+
+test('her language is a setting: first message sets it, only 中文 / English change it', async () => {
+  const { detectLang, langCommand } = await import('../src/understand.js');
+  assert.equal(detectLang('你好', undefined), 'zh');
+  assert.equal(detectLang('hi', undefined), 'en');
+  assert.equal(detectLang('meals', 'zh'), 'zh'); // no more guessing after the first message
+  assert.equal(detectLang('明天吃什么', 'en'), 'en');
+  assert.equal(langCommand('中文'), 'zh');
+  assert.equal(langCommand('English'), 'en');
+  assert.equal(langCommand('英文。'), 'en');
+  assert.equal(langCommand('english breakfast tea'), null);
+
+  const config = { ...configFromEnv({}), personHashSecret: 'x' };
+  const store = new Store(null);
+  const app = createApp({ config, store, fetchImpl: async () => ({ ok: false }), now: () => new Date('2026-12-13T18:00:00Z') });
+  const r = await app.brain({ text: '中文', session: 'lang1' });
+  assert.equal(r.body.intent, 'language');
+  assert.equal(store.getChat('web:lang1').lang, 'zh');
+  await app.brain({ text: 'meals', session: 'lang1' });
+  assert.equal(store.getChat('web:lang1').lang, 'zh');
+  await app.brain({ text: 'English', session: 'lang1' });
+  assert.equal(store.getChat('web:lang1').lang, 'en');
+});

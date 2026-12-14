@@ -92,14 +92,25 @@ export function keepHerNumbers(route, text) {
   return ok ? route : null;
 }
 
-// Her language: Chinese when she writes Chinese, English when she writes a real English sentence.
+// Her language: Chinese when she writes Chinese, English when she writes English.
 // Short commands ("DONE", "2", "workout 6pm") keep whatever she used before.
+// Her language is a setting: set once from her first message, then changed only when she asks.
 export function detectLang(text, prev) {
-  const t = String(text ?? '');
-  if (CJK.test(t)) return 'zh';
-  if (/[a-z]{2,}/i.test(t) && t.trim().split(/\s+/).length >= 3) return 'en';
-  return prev ?? 'en';
+  if (prev === 'zh' || prev === 'en') return prev;
+  return CJK.test(String(text ?? '')) ? 'zh' : 'en';
 }
+
+// "中文" / "English": she switches the reply language herself.
+export function langCommand(text) {
+  const t = String(text ?? '').trim().toLowerCase().replace(/[.!。！]+$/, '');
+  if (/^(中文|chinese|汉语|普通话|用中文|说中文|reply in chinese)$/.test(t)) return 'zh';
+  if (/^(english|英文|英语|用英文|说英文|reply in english)$/.test(t)) return 'en';
+  return null;
+}
+export const LANG_REPLY = {
+  zh: '好的，以后都用中文回复你 ✅ 想换回英文，发 English。',
+  en: "Got it, I'll reply in English from now on ✅ Text 中文 for Chinese.",
+};
 
 const ZH_SYSTEM = `Translate each text message from a fitness coach into natural Simplified Chinese, the way a friend texts. Keep it short.
 Keep exactly as they are: links, numbers, units like cal, g, min, kg, emoji, line breaks, bullets and numbering.
@@ -123,6 +134,15 @@ export function withChineseMoveNames(text) {
 export async function toChinese({ fetchImpl, baseUrl, apiKey, model, replies }) {
   const todo = replies.map((r) => String(r ?? ''));
   if (!todo.length || todo.every((r) => !r.trim() || (r.match(/[㐀-鿿]/g)?.length ?? 0) > r.length / 4)) return null;
+  // A slow or broken answer gets one more try before she gets the English.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const out = await translateOnce({ fetchImpl, baseUrl, apiKey, model, todo });
+    if (out) return out;
+  }
+  return null;
+}
+
+async function translateOnce({ fetchImpl, baseUrl, apiKey, model, todo }) {
   const res = await nebiusChat({
     fetchImpl, baseUrl, apiKey, model, maxTokens: 1800, temperature: 0.2, timeoutMs: 12000,
     messages: [{ role: 'system', content: ZH_SYSTEM }, { role: 'user', content: JSON.stringify({ messages: todo.map(withChineseMoveNames) }) }],
