@@ -85,7 +85,15 @@
   .empty { padding: 120px 24px; text-align: center; color: var(--muted); }
   .foot { color: var(--muted); font-size: .78rem; text-align: center; margin-top: 26px; }
   button:focus-visible, summary:focus-visible { outline: 3px solid var(--brand-2); outline-offset: 2px; }
-  .lang-btn { position: absolute; top: 22px; right: 18px; border: 1.5px solid rgba(255,255,255,.55); background: rgba(255,255,255,.12); color: #fff; border-radius: 999px; padding: 5px 12px; font: inherit; font-size: .82rem; font-weight: 700; cursor: pointer; }
+  .set-wrap { position: absolute; top: 18px; right: 14px; z-index: 5; }
+  .set-btn { width: 36px; height: 36px; border: 1.5px solid rgba(255,255,255,.55); background: rgba(255,255,255,.12); color: #fff; border-radius: 50%; font-size: 1.05rem; line-height: 1; cursor: pointer; }
+  .set-menu { position: absolute; right: 0; top: 44px; min-width: 190px; background: #fff; color: #222; border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,.18); padding: 12px; }
+  .set-menu[hidden] { display: none; }
+  .set-title { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #888; margin: 0 0 8px; }
+  .set-opt { display: flex; align-items: center; justify-content: space-between; width: 100%; border: 0; background: none; font: inherit; font-size: .95rem; padding: 9px 8px; border-radius: 9px; cursor: pointer; color: inherit; text-align: left; }
+  .set-opt:hover { background: #f4f4f6; }
+  .set-opt[aria-checked="true"] { font-weight: 700; }
+  .set-opt[aria-checked="true"]::after { content: '✓'; color: #e0457b; }
 </style>
 </head>
 <body>
@@ -125,22 +133,38 @@
 
 <script>
 const id = location.pathname.split('/').pop();
-// Language switch: saved under her number (same as texting 中文 / English), then the page reloads in it.
+// Settings (⚙️) → Language: saved under her number, same as texting 中文 / English. The page reloads in it.
 function langButton(page, lang) {
-  const b = document.createElement('button');
-  b.className = 'lang-btn';
-  b.textContent = lang === 'zh' ? 'English' : '中文';
-  b.setAttribute('aria-label', lang === 'zh' ? 'Switch to English' : '切换到中文');
-  b.onclick = async () => {
-    b.disabled = true;
-    const res = await fetch('/api/lang', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page, id, lang: lang === 'zh' ? 'en' : 'zh' }) }).catch(() => null);
-    if (res?.ok) location.reload(); else b.disabled = false;
-  };
+  const zh = lang === 'zh';
+  const wrap = el('div', 'set-wrap');
+  const btn = el('button', 'set-btn', '⚙️');
+  btn.setAttribute('aria-label', zh ? '设置' : 'Settings');
+  btn.setAttribute('aria-haspopup', 'true');
+  btn.setAttribute('aria-expanded', 'false');
+  const menu = el('div', 'set-menu');
+  menu.hidden = true;
+  menu.setAttribute('role', 'menu');
+  menu.append(el('p', 'set-title', zh ? '语言' : 'Language'));
+  for (const [code, name] of [['en', 'English'], ['zh', '中文']]) {
+    const o = el('button', 'set-opt', name);
+    o.setAttribute('role', 'menuitemradio');
+    o.setAttribute('aria-checked', String(code === (zh ? 'zh' : 'en')));
+    o.onclick = async () => {
+      if (code === (zh ? 'zh' : 'en')) { menu.hidden = true; return; }
+      o.disabled = true;
+      const res = await fetch('/api/lang', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page, id, lang: code }) }).catch(() => null);
+      if (res?.ok) location.reload(); else o.disabled = false;
+    };
+    menu.append(o);
+  }
+  btn.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute('aria-expanded', String(!menu.hidden)); };
+  document.addEventListener('click', (e) => { if (!wrap.contains(e.target)) { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
+  wrap.append(btn, menu);
   const hero = document.querySelector('.hero');
   if (!hero) return;
   hero.style.position = 'relative';
-  hero.querySelector('.lang-btn')?.remove();
-  hero.appendChild(b);
+  hero.querySelector('.set-wrap')?.remove();
+  hero.appendChild(wrap);
 }
 const params = new URLSearchParams(location.search);
 const $ = (x) => document.getElementById(x);
