@@ -1,3 +1,4 @@
+import { safetyLevel, withPainNote, URGENT_REPLY } from './safety.js';
 import { movePrefItems } from './movePrefs.js';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -241,7 +242,15 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       setLang(chatKey, wanted);
       return { intent: 'language', replies: [LANG_REPLY[wanted]] };
     }
-    const out = await replyEnglish(chatKey, text);
+    // "chest pain", "I feel faint": stop and get help, no workout. "my knee hurts": a safety note first, then the normal reply.
+    const safety = safetyLevel(text);
+    const before = store.getChat(chatKey);
+    let out;
+    if (safety === 'urgent' && !before?.optedOut) out = { intent: 'safety_urgent', replies: [URGENT_REPLY] };
+    else {
+      out = await replyEnglish(chatKey, text);
+      if (safety === 'pain') out = { ...out, replies: withPainNote(out.replies) };
+    }
     let state = store.getChat(chatKey);
     const lang = detectLang(text, state?.lang);
     // A first "你好" may only get a chat answer, which saves nothing: keep her language anyway, so START is in Chinese.
