@@ -302,22 +302,24 @@ const DIET_Q =
   'Or tell me allergies, like "no peanuts" or "allergic to eggs". Reply SKIP to skip.';
 
 const WELCOME =
-  "Hi! I'm your Iron Women coach 💪 (中文？发「中文」)\n" +
+  "Hi! I'm your Iron Women coach 💪\n" +
   'A few quick questions so your workouts and meals fit you (the last few are optional). Reply with a number, or text SKIP.\n\n' +
   GOAL_Q;
 
+const ZH_NUM = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7 };
+
 function parseGoal(t) {
-  if (/^\s*1\s*$|lose|fat|weight|slim|lean/.test(t)) return 'fat_loss';
-  if (/^\s*2\s*$|muscle|tone|toned|build/.test(t)) return 'muscle';
-  if (/^\s*3\s*$|strong|strength/.test(t)) return 'strength';
-  if (/^\s*4\s*$|health|energy|energetic|feel better/.test(t)) return 'health';
+  if (/^\s*1\s*$|lose|fat|weight|slim|lean|减肥|减脂|瘦|掉秤/.test(t)) return 'fat_loss';
+  if (/^\s*2\s*$|muscle|tone|toned|build|增肌|肌肉|塑形|线条/.test(t)) return 'muscle';
+  if (/^\s*3\s*$|strong|strength|力量|变强/.test(t)) return 'strength';
+  if (/^\s*4\s*$|health|energy|energetic|feel better|健康|精力|精神|状态/.test(t)) return 'health';
   return null;
 }
 
 function parseExperience(t) {
-  if (/^\s*1\s*$|new|beginner|just start|starting|never/.test(t)) return 'new';
-  if (/^\s*2\s*$|sometimes|occasional|a bit|little/.test(t)) return 'some';
-  if (/^\s*3\s*$|regular|often|experienced|a lot|always/.test(t)) return 'regular';
+  if (/^\s*1\s*$|new|beginner|just start|starting|never|新手|刚开始|没练过|从来没|零基础|小白/.test(t)) return 'new';
+  if (/^\s*2\s*$|sometimes|occasional|a bit|little|偶尔|有时|练过一点|有一点/.test(t)) return 'some';
+  if (/^\s*3\s*$|regular|often|experienced|a lot|always|经常|一直|规律|老手|很多年/.test(t)) return 'regular';
   return null;
 }
 
@@ -350,7 +352,7 @@ function handleReminderCommands(state, t, { now, tz, mealId, mealUrl }) {
   const r = reminderState(state);
   const zone = () => ZONE_NAMES[r.tz ?? tz] ?? (r.tz ?? tz);
   const status = () => (r.on
-    ? `Daily check-ins are on: ☀️ ${r.morning != null ? fmtClock(r.morning) : 'off'} · 💪 ${r.workout != null ? fmtClock(r.workout) : 'off'} · 🌙 ${r.evening != null ? fmtClock(r.evening) : 'off'} (${zone()}).`
+    ? r.morning == null && r.workout == null && r.evening == null ? 'All daily check-ins are off.' : `Daily check-ins are on: ☀️ ${r.morning != null ? fmtClock(r.morning) : 'off'} · 💪 ${r.workout != null ? fmtClock(r.workout) : 'off'} · 🌙 ${r.evening != null ? fmtClock(r.evening) : 'off'} (${zone()}).`
     : 'Daily check-ins are off.') +
     '\nChange them with MORNING 7:30, WORKOUT 6pm, SUMMARY 10pm, TIME ZONE New York, NO MORNING, NO WORKOUT REMINDER, NO SUMMARY or REMINDERS OFF.';
 
@@ -378,7 +380,7 @@ function handleReminderCommands(state, t, { now, tz, mealId, mealUrl }) {
     r.on = true; r.morning ??= 8 * 60; r.evening ??= 21 * 60;
     return { intent: 'reminders', text: '✅ ' + status() };
   }
-  if (/^((reminders?|check-?ins?) off|no reminders|turn off reminders)$/.test(t)) {
+  if (/^((reminders?|check-?ins?) off|no (more )?reminders|turn off (the |my )?reminders|stop (reminding me|the reminders|reminders|messaging me|texting me)( please)?|(please )?(don'?t|do not) remind me( anymore)?)[.!]?$/.test(t)) {
     r.on = false;
     return { intent: 'reminders', text: "Okay, no more check-ins. Text REMINDERS ON anytime to get them back." };
   }
@@ -1102,7 +1104,9 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     }
     if (state.onboarding === 'style') {
       // A question instead of an answer ("明天早餐吃什么好?"): don't ask again, just mix everything and show the meals.
-      let styles = /^skip\b/.test(t) || /[?？]|什么|\bwhat\b/.test(t) ? [] : parseStyles(t);
+      // "dinner", "meals", "grocery list": she wants food now, not a cuisine named Dinner. Mix everything and show it.
+      const wantsFood = /^(meals?|menu|breakfast|lunch|dinner|snacks?|food|grocery|groceries|shopping( list)?|recipes?|other|more)( (today|tomorrow|list|please))?[.!]?$/.test(t);
+      let styles = /^skip\b/.test(t) || wantsFood || /[?？]|什么|\bwhat\b/.test(t) ? [] : parseStyles(t);
       const f = (state.food ??= { avoid: {}, shift: 0 });
       let got;
       if (!styles) {
@@ -1122,7 +1126,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
         if (state.styleThenMeals) {
           const which = state.styleThenMeals === 'tomorrow' || /明天|\btomorrow\b/.test(t) ? 'meals tomorrow' : 'meals';
           delete state.styleThenMeals;
-          const meals = handleFood(state, which, now, { mealId, mealUrl, tz });
+          const meals = (wantsFood && !/^(other|more)/.test(t) && handleFood(state, t, now, { mealId, mealUrl, tz })) || handleFood(state, which, now, { mealId, mealUrl, tz });
           return out('meals', got + '\n\n' + meals.text);
         }
         return out('food_style', got + '\nText MEALS to see your new menu.');
@@ -1233,7 +1237,9 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       state.onboarding = 'days';
       return out('onboard_days', DAYS_Q);
     } else if (state.onboarding === 'days') {
-      const n = Number(wordsToDigits(t).match(/\d+/)?.[0]);
+      // "一周三次" / "每周3天": drop the "a week" part, then read Chinese numbers.
+      const zhDigits = t.replace(/[每一]?(周|星期|礼拜)/g, ' ').replace(/[一二两三四五六七]/g, (c) => ZH_NUM[c]);
+      const n = Number(wordsToDigits(zhDigits).match(/\d+/)?.[0]);
       if (!(n >= 1 && n <= 7)) return out('onboard_retry', DAYS_Q);
       state.profile.days = n;
       retarget(state); // a new goal or number of days changes the calorie target
@@ -1286,12 +1292,12 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     return out('later', `${later.sleep ? 'Sleep well 🌙' : 'No problem.'}${moveLine}\n${nudge}`);
   }
 
-  if (/\b(skip|skipped|not today|can'?t today)\b/.test(t)) {
+  if (/\b(skip|skipped|skipping|not today|can'?t today)\b/.test(t)) {
     state.active = null;
     return out('skip', 'No problem. Rest is part of training. Text me when you want your next workout.');
   }
 
-  if (/\b(stats|streak|progress)\b/.test(t)) {
+  if (/\b(stats|streak|progress)\b|^how am i doing|^how('?s| is) my (week|progress)/.test(t)) {
     return out('stats', `Streak: ${plural(state.streak, 'day')} 🔥 · Workouts: ${state.total}${weekLine(state, today)} · Level ${state.level}/5\nText DASHBOARD for your charts: today, week, month and trend.`);
   }
 

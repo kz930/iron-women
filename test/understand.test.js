@@ -184,3 +184,43 @@ test('her language is a setting: first message sets it, only 中文 / English ch
   await app.brain({ text: 'English', session: 'lang1' });
   assert.equal(store.getChat('web:lang1').lang, 'en');
 });
+
+test('a meal word during the cuisine question shows food, not "no Dinner recipes yet"', async () => {
+  const { handle, newState } = await import('../src/brain.js');
+  const opts = { now: new Date('2026-12-13T18:00:00Z'), tz: 'America/Los_Angeles' };
+  let r = handle({ ...newState(), profile: { skipped: true } }, 'meals', opts);
+  assert.match(r.replies[0], /What food do you like/i);
+  r = handle(r.state, 'dinner', opts);
+  assert.doesNotMatch(r.replies[0], /don't have Dinner/i);
+  assert.match(r.replies[0], /a bit of everything/);
+  assert.match(r.replies[0], /min|cal/);
+  assert.deepEqual(r.state.food.styles, []);
+});
+
+test('everyday words: how am i doing, skipping today, Chinese setup answers', async () => {
+  const { handle, newState } = await import('../src/brain.js');
+  const opts = { now: new Date('2026-12-14T19:00:00Z'), tz: 'America/Los_Angeles' };
+  const done = { ...newState(), profile: { skipped: true } };
+  assert.equal(handle(done, 'how am i doing', opts).intent, 'stats');
+  assert.equal(handle(done, 'skipping today', opts).intent, 'skip');
+  let r = handle(null, 'start', opts);
+  r = handle(r.state, '想减肥', opts); assert.equal(r.intent, 'onboard_experience'); assert.equal(r.state.profile.goal, 'fat_loss');
+  r = handle(r.state, '刚开始', opts); assert.equal(r.intent, 'onboard_days');
+  r = handle(r.state, '一周三次', opts); assert.equal(r.state.profile.days, 3);
+});
+
+test('"明天吃什么" stays tomorrow even when the model says "meals"', async () => {
+  const { keepHerNumbers } = await import('../src/understand.js');
+  assert.deepEqual(keepHerNumbers({ commands: ['meals'] }, '明天吃什么'), { commands: ['meals tomorrow'] });
+  assert.deepEqual(keepHerNumbers({ commands: ['meals'] }, 'what should i eat tmr'), { commands: ['meals tomorrow'] });
+  assert.deepEqual(keepHerNumbers({ commands: ['meals'] }, '今天吃什么'), { commands: ['meals'] });
+});
+
+test('"stop reminding me" turns every check-in off', async () => {
+  const { handle, newState } = await import('../src/brain.js');
+  const opts = { now: new Date('2026-12-14T19:00:00Z'), tz: 'America/Los_Angeles' };
+  let r = handle({ ...newState(), profile: { skipped: true } }, 'remind me at 7am', opts);
+  r = handle(r.state, 'stop reminding me', opts);
+  assert.equal(r.state.reminders.on, false);
+  assert.match(r.replies[0], /no more check-ins/i);
+});

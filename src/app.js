@@ -11,7 +11,7 @@ import { logItems, localTime } from './daily.js';
 import { guessMeal, movedToday } from './moves.js';
 import { fridgeIdeas, formatIdeas } from './fridge.js';
 import { badgeText } from './nebius.js';
-import { shouldUnderstand, understand, detectLang, toChinese, langCommand, LANG_REPLY } from './understand.js';
+import { shouldUnderstand, couldUnderstand, understand, detectLang, toChinese, langCommand, LANG_REPLY } from './understand.js';
 import { analyzeFoodPhoto, downloadPhoto, parseDataUrl, photoReplyLines, mealName, DEFAULT_VISION_MODEL } from './vision.js';
 import { parseDiet } from './food.js';
 import { describeAvoid, recipeDetail, groceryData, GOAL_FOOD_TIP, MEALS } from './food.js';
@@ -262,7 +262,26 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
 
   async function replyEnglish(chatKey, text) {
     const prev = store.getChat(chatKey);
-    if (nebius.apiKey && nebius.baseUrl && shouldUnderstand(text, prev)) {
+    const ai = nebius.apiKey && nebius.baseUrl;
+    if (ai && shouldUnderstand(text, prev)) {
+      const routed = await route(chatKey, text, prev);
+      if (routed) return routed;
+      return runRules(chatKey, text, text);
+    }
+    // A short message the rules don't know ("stop reminding me"): ask the model what she means before just chatting.
+    if (ai && couldUnderstand(text, prev)) {
+      const first = await runRules(chatKey, text, text, { coach: false });
+      if (first.intent !== 'unknown') return first;
+      if (prev) store.setChat(chatKey, prev);
+      const routed = await route(chatKey, text, store.getChat(chatKey));
+      if (routed) return routed;
+    }
+    return runRules(chatKey, text, text);
+  }
+
+  // The model turns her words into the bot's commands, then the tested rules carry them out. null: no fit.
+  async function route(chatKey, text, prev) {
+    {
       const today = localTime(now(), prev?.reminders?.tz ?? config.tz).date;
       const u = await understand({ fetchImpl, baseUrl: config.llmBaseUrl, apiKey: config.llmApiKey, model: config.llmModel, text, justLogged: prev?.lastLog?.date === today });
       const route = u.route;
@@ -292,7 +311,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
         if (before) store.setChat(chatKey, before); // the model's command didn't fit: undo and use the rules on her own words
       }
     }
-    return runRules(chatKey, text, text);
+    return null;
   }
 
   async function runRules(chatKey, text, original = text, { coach = true } = {}) {

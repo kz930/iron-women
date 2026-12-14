@@ -33,22 +33,30 @@ BODY
 REMINDERS
 - "workout <time>" (daily nudge to move, like "workout 7am") / "morning <time>" / "summary <time>" / "no workout reminder" / "reminders off" / "time zone <city>"
 OTHER
-- "stats" / "dashboard" (charts of her progress) / "settings" / "help"
+- "stats" (how she is doing this week) / "dashboard" (charts of her progress) / "settings" / "help"
 
-Rules: never invent foods, numbers or times she did not say. Copy her numbers exactly (20 stays 20). Use dates as she said them. If she says "tomorrow at 7" for a workout, use "workout 7am". Use a reminder command only when she asks to be reminded or gives a time. A question like "what should I do tomorrow?" or "明天做什么运动" is "next workout", never a reminder. A question about eating ("明天吃什么", "what should I eat") is "meals", never a workout.
+Rules: never invent foods, numbers or times she did not say. Copy her numbers exactly (20 stays 20). Use dates as she said them. If she says "tomorrow at 7" for a workout, use "workout 7am". Use a reminder command only when she asks to be reminded or gives a time. A question like "what should I do tomorrow?" or "明天做什么运动" is "next workout", never a reminder. A question about eating ("明天吃什么", "what should I eat") is "meals", never a workout. "stop reminding me" is "reminders off". "skipping today" is "skip". "how am I doing" is "stats". A food or drink name alone ("boba", "a banana") is food she had.
+For thanks, hello or small talk, reply {"chat":true}.
 If a message mixes a command and a question, give the command. If unsure, reply {"chat":true}.`;
 
 const CJK = /[㐀-鿿]/;
 
-// Natural sentences go to the model; short exact commands ("workout 6pm", "too easy", "2") and setup answers don't.
+// Natural sentences go to the model first; short exact commands ("workout 6pm", "too easy", "2") and setup answers don't.
 export function shouldUnderstand(text, state) {
+  if (!couldUnderstand(text, state)) return false;
+  const t = String(text ?? '').trim();
+  if (CJK.test(t)) return true;
+  return t.split(/\s+/).length >= 4;
+}
+
+// Short messages ("stop reminding me", "how am i doing"): the rules try first, the model only when they don't know it.
+export function couldUnderstand(text, state) {
   const t = String(text ?? '').trim();
   if (!t || t === '[photo]' || t.length > 500) return false;
   if (state?.onboarding) return false;
   if (state?.food?.pendingAdd?.length) return false; // a yes/no question is open
   if (/^[\d\s,.]+$/.test(t)) return false; // picking an option
-  if (CJK.test(t)) return true;
-  return t.split(/\s+/).length >= 4;
+  return true;
 }
 
 export function parseRoute(raw) {
@@ -80,8 +88,9 @@ export function keepHerNumbers(route, text) {
   if (!route?.commands) return route;
   // Asking what to eat is never a workout.
   if (/吃|早餐|早饭|午餐|午饭|晚餐|晚饭|宵夜|\b(eat|food|meals?|breakfast|lunch|dinner)\b/i.test(String(text))) {
-    const food = /明天|\btomorrow\b/i.test(String(text)) ? 'meals tomorrow' : 'meals';
-    route = { commands: route.commands.map((c) => (c === 'next workout' ? food : c)) };
+    const food = /明天|\b(tomorrow|tmr|tmrw)\b/i.test(String(text)) ? 'meals tomorrow' : 'meals';
+    // "明天吃什么": the model sometimes drops "tomorrow"; her words decide.
+    route = { commands: route.commands.map((c) => (c === 'next workout' || (c === 'meals' && food === 'meals tomorrow') ? food : c)) };
   }
   // A reminder time needs a time in her words: a number, 七点, am/pm, noon... Never one the model made up.
   const saysTime = /\d|[一二三四五六七八九十两]\s*点|\b(am|pm|noon|midnight)\b|中午|半夜/i.test(String(text));
@@ -92,8 +101,6 @@ export function keepHerNumbers(route, text) {
   return ok ? route : null;
 }
 
-// Her language: Chinese when she writes Chinese, English when she writes English.
-// Short commands ("DONE", "2", "workout 6pm") keep whatever she used before.
 // Her language is a setting: set once from her first message, then changed only when she asks.
 export function detectLang(text, prev) {
   if (prev === 'zh' || prev === 'en') return prev;
