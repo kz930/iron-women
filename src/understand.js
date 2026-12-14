@@ -1,6 +1,7 @@
 // Understand everyday messages: an open model on Nebius turns what she wrote into one or two of the
 // bot's own commands, which the tested rules in brain.js then carry out. Short exact commands skip this.
 // Only the message text is sent (no phone number). If the model is off, slow or unsure, the rules run as before.
+import { EXERCISES_ZH } from './exercises-zh.js';
 import { nebiusChat } from './nebius.js';
 
 const SYSTEM = `You route text messages for Iron Women, a fitness and food coach for women over iMessage.
@@ -92,16 +93,24 @@ export function detectLang(text, prev) {
 const ZH_SYSTEM = `Translate each text message from a fitness coach into natural Simplified Chinese, the way a friend texts. Keep it short.
 Keep exactly as they are: links, numbers, units like cal, g, min, kg, emoji, line breaks, bullets and numbering.
 Keep UPPERCASE commands in English (DONE, UNDO, MEALS, STATS, DASHBOARD, SETTINGS, SKIP, STOP, NO WORKOUT REMINDER). Translate example replies in quotes into natural Chinese she could send, like "30 min at home" -> "在家30分钟". Never repeat a phrase in brackets.
-Food and exercise names: translate them, unless already Chinese.
+Food and exercise names: translate them, unless already Chinese. Keep Chinese words exactly as they are.
 Reply with JSON only: {"messages":["...", "..."]}, one for each message, same order.`;
 
 // Returns the replies in Chinese, or null (then the English replies are sent).
+// Move names in the message match the workout page: put the page's Chinese names in before translating.
+const MOVE_NAMES = Object.entries(EXERCISES_ZH).map(([en, zh]) => [en, zh.name]).sort((a, b) => b[0].length - a[0].length);
+export function withChineseMoveNames(text) {
+  let out = String(text ?? '');
+  for (const [en, zh] of MOVE_NAMES) out = out.split(en).join(zh);
+  return out;
+}
+
 export async function toChinese({ fetchImpl, baseUrl, apiKey, model, replies }) {
   const todo = replies.map((r) => String(r ?? ''));
   if (!todo.length || todo.every((r) => !r.trim() || (r.match(/[㐀-鿿]/g)?.length ?? 0) > r.length / 4)) return null;
   const res = await nebiusChat({
     fetchImpl, baseUrl, apiKey, model, maxTokens: 1800, temperature: 0.2, timeoutMs: 12000,
-    messages: [{ role: 'system', content: ZH_SYSTEM }, { role: 'user', content: JSON.stringify({ messages: todo }) }],
+    messages: [{ role: 'system', content: ZH_SYSTEM }, { role: 'user', content: JSON.stringify({ messages: todo.map(withChineseMoveNames) }) }],
   });
   if (!res.ok) return null;
   try {

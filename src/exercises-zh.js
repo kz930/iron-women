@@ -227,7 +227,7 @@ export const EXERCISES_ZH = {
     mistake: '身体往后仰。站直，身体略微前倾。',
   },
   'Fast step-ups (alternating)': {
-    name: '快速上台阶（交替）', muscles: '腿、心肺',
+    name: '快速上下台阶（交替）', muscles: '腿、心肺',
     steps: ['站在稳固的台阶或楼梯最下一级前。', '一只脚踩上去，另一只跟上，再下来。', '交替领先的脚，保持快速、稳定的节奏。'],
     mistake: '只用脚尖踩台阶。整只脚踩上去。',
   },

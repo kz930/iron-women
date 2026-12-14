@@ -18,3 +18,14 @@ test('every focus, equipment and goal has a Chinese label', () => {
   for (const k of Object.keys(EQUIPMENT_LABEL)) assert.ok(EQUIPMENT_ZH[k], k);
   for (const k of Object.keys(GOALS)) assert.ok(GOAL_ZH[k], k);
 });
+
+test('messages use the same Chinese move names as the workout page', async () => {
+  const { withChineseMoveNames } = await import('../src/understand.js');
+  const text = '1. Bodyweight squats: 2 rounds × 10 times\n2. Reverse snow angels: 2 rounds\n3. Dumbbell Romanian deadlifts\n4. Plank shoulder taps (each side)\n5. Plank';
+  const out = withChineseMoveNames(text);
+  assert.match(out, /1\. 徒手深蹲:/);
+  assert.match(out, /2\. 反向雪天使:/);
+  assert.match(out, /3\. 哑铃罗马尼亚硬拉/);
+  assert.match(out, /4\. 平板支撑拍肩（每边）/);
+  assert.match(out, /5\. 平板支撑$/);
+});
