@@ -793,7 +793,7 @@ function handleFood(state, t, now, { mealId = null, mealUrl = null, listUrl = nu
     f.pageSnapshot = {
       id: mealId, days, tab, goal, hide, targets: targetsOf(state),
       plans: plansForDays({ today: plan(), goal, seed, avoid: f.avoid, styles: f.styles, days: 7 }),
-      alts: [0, 1].map((i) => mealAlternatives({ goal, seed: seed + i, avoid: f.avoid, styles: f.styles })), // second choice, today and tomorrow
+      alts: Array.from({ length: 7 }, (_, i) => mealAlternatives({ goal, seed: seed + i, avoid: f.avoid, styles: f.styles })), // a second choice every day
     };
     return mealUrl(mealId) + (tab === 'grocery' ? `?tab=grocery&days=${days}` : '');
   };

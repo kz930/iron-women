@@ -502,12 +502,23 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
 
   // Public workout page data. Holds no personal details: just the plan and how to do it.
   // Meal page: recipes for today and tomorrow, and a grocery list for 1 to 7 days.
-  function mealView(id, daysParam) {
+  // A week of meals, two choices each. The grocery list follows her picks ("2-dinner" = day 3, choice 2)
+  // and starts from the day she is on (from), so an older link still shops from today.
+  function mealView(id, daysParam, { from: fromParam = 0, picks: picksParam = '' } = {}) {
     const rec = WORKOUT_ID.test(id) ? store.getWorkout(`m:${id}`) : null;
     if (!rec) return null;
     const days = [1, 3, 7].includes(Number(daysParam)) ? Number(daysParam) : rec.days ?? 3;
-    const zh = store.getChat(rec.chatKey)?.lang === 'zh';
-    const dayMeals = rec.plans.slice(0, 2).map((plan, i) => {
+    const chat = store.getChat(rec.chatKey);
+    const zh = chat?.lang === 'zh';
+    const start = localTime(new Date(rec.createdAt ?? now()), chat?.reminders?.tz ?? config.tz).date;
+    const dateOf = (i) => new Date(Date.parse(start + 'T12:00:00Z') + i * 86400000).toISOString().slice(0, 10);
+    const picked = new Set(String(picksParam).split(',').filter((p) => /^[0-6]-(breakfast|lunch|dinner|snack)$/.test(p)));
+    const chosenPlans = rec.plans.map((plan, i) => Object.fromEntries(MEALS.filter((m) => plan[m]).map((m) => {
+      const alt = rec.alts?.[i]?.[m];
+      return [m, picked.has(`${i}-${m}`) && alt ? alt : plan[m]];
+    })));
+    const from = Math.min(Math.max(Number(fromParam) || 0, 0), rec.plans.length - 1);
+    const dayMeals = rec.plans.map((plan, i) => {
       const alt = rec.alts?.[i] ?? {};
       const items = MEALS.map((m) => {
         const r = recipeDetail(plan[m], { hide: rec.hide, zh });
@@ -515,7 +526,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
         return r;
       }).filter(Boolean);
       return {
-        label: i === 0 ? 'Today' : 'Tomorrow', items,
+        label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : `Day ${i + 1}`, date: dateOf(i), items,
         kcal: rec.hide ? null : items.reduce((n, r) => n + r.kcal, 0),
         protein: rec.hide ? null : items.reduce((n, r) => n + r.protein, 0),
       };
@@ -525,7 +536,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       goal: rec.goal ? (zh ? GOAL_ZH[rec.goal] : GOALS[rec.goal].label) : null,
       tip: zh ? GOAL_FOOD_TIP_ZH[rec.goal] ?? GOAL_FOOD_TIP_ZH.health : GOAL_FOOD_TIP[rec.goal] ?? GOAL_FOOD_TIP.health,
       hide: !!rec.hide, targets: rec.hide ? null : rec.targets, tab: rec.tab, days,
-      dayMeals, grocery: groceryData(rec.plans.slice(0, days), [], { zh }),
+      dayMeals, from, grocery: groceryData(chosenPlans.slice(from, from + days), [], { zh }),
     };
   }
 
@@ -617,7 +628,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       if (req.method === 'GET' && mPage) return send(200, mealsPage, 'text/html; charset=utf-8');
       const mApi = url.pathname.match(/^\/api\/m\/([^/]+)$/);
       if (req.method === 'GET' && mApi) {
-        const view = mealView(mApi[1], url.searchParams.get('days'));
+        const view = mealView(mApi[1], url.searchParams.get('days'), { from: url.searchParams.get('from'), picks: url.searchParams.get('picks') });
         return view ? send(200, view) : send(404, { error: 'not_found' });
       }
       const wApi = url.pathname.match(/^\/api\/w\/([^/]+)$/);

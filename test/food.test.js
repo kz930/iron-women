@@ -141,8 +141,19 @@ test('meals and grocery send a short message with a page link; the page has reci
   assert.match(meals, /📊 Total/);
 
   const view = app.mealView(id);
-  assert.equal(view.dayMeals.length, 2);
-  assert.deepEqual(view.dayMeals.map((d) => d.label), ['Today', 'Tomorrow']);
+  assert.equal(view.dayMeals.length, 7);
+  assert.deepEqual(view.dayMeals.slice(0, 3).map((d) => d.label), ['Today', 'Tomorrow', 'Day 3']);
+  assert.ok(view.dayMeals.every((d) => d.items.every((r) => r.alt && r.alt.id !== r.id)), 'every meal of the week has a second choice');
+  assert.match(view.dayMeals[6].date, /^\d{4}-\d{2}-\d{2}$/);
+
+  // The grocery list follows her picks: choice 2 for day 3's dinner brings its ingredients in.
+  const d3 = view.dayMeals[2].items.find((r) => r.meal === 'dinner');
+  const keysOf = (v) => v.grocery.sections.flatMap((s) => s.items.map((i) => i.key));
+  const withPick = app.mealView(id, '3', { picks: '2-dinner' });
+  const altOnly = d3.alt.ingredients.length && keysOf(withPick).join() !== keysOf(view).join();
+  assert.ok(altOnly, 'picking choice 2 changes the list');
+  // From day 2 on, 1 day: only that day's meals.
+  assert.deepEqual(app.mealView(id, '1', { from: 1 }).grocery.schedule[0].meals.length, 4);
   const first = view.dayMeals[0].items[0];
   assert.ok(first.steps.length >= 3 && first.ingredients.length >= 1 && first.kcal > 0);
   assert.equal(view.grocery.days, 3);

@@ -29,6 +29,8 @@
   .tabs button.on { background: var(--brand); color: #fff; }
   .seg { display: flex; gap: 4px; background: var(--brand-soft); border-radius: 14px; padding: 4px; margin-bottom: 14px; }
   .seg button { padding: 9px 6px; font-size: .92rem; }
+  #daySeg { overflow-x: auto; scrollbar-width: none; }
+  #daySeg button { flex: 1 0 auto; min-width: 46px; padding: 9px 8px; font-size: .86rem; white-space: nowrap; }
   .seg button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
 
   .body { padding: 20px 18px 60px; }
@@ -168,9 +170,26 @@ function useLang(lang) {
 const checkKey = 'iw-groc-' + id;
 const checked = new Set(JSON.parse(localStorage.getItem(checkKey) || '[]'));
 // Which of the two choices she picked for each meal, per day: kept on this phone.
-const pickKey = 'iw-pick-' + id;
+// Saved by date and meal ("2026-12-16-dinner"), not by link: a new link from the coach keeps her picks.
+const pickKey = 'iw-picks';
 const picks = JSON.parse(localStorage.getItem(pickKey) || '{}');
-const chosen = (d, i) => (picks[`${day}-${i}`] && d.items[i].alt ? d.items[i].alt : d.items[i]);
+const pickOf = (d, r) => `${d.date}-${r.meal}`;
+const chosen = (d, i) => (picks[pickOf(d, d.items[i])] && d.items[i].alt ? d.items[i].alt : d.items[i]);
+// The week starts on her today: days already gone are hidden, and the grocery list shops from today.
+const localDate = (t = new Date()) => t.toLocaleDateString('en-CA');
+const todayIdx = () => Math.max(0, view.dayMeals.findIndex((d) => d.date === localDate()));
+function dayLabel(d) {
+  const tomorrow = localDate(new Date(Date.now() + 86400000));
+  if (d.date === localDate()) return T.day('Today');
+  if (d.date === tomorrow) return T.day('Tomorrow');
+  return new Date(d.date + 'T12:00:00').toLocaleDateString(T === TEXT.zh ? 'zh-CN' : 'en-US', { weekday: 'short' });
+}
+function groceryQuery() {
+  if (!view) return '';
+  const from = todayIdx();
+  const p = view.dayMeals.flatMap((d, i) => d.items.filter((r) => r.alt && picks[pickOf(d, r)]).map((r) => `${i}-${r.meal}`));
+  return `&from=${from}` + (p.length ? '&picks=' + p.join(',') : '');
+}
 const dayTotals = (d) => d.items.reduce((t, _, i) => { const r = chosen(d, i); return { kcal: t.kcal + (r.kcal ?? 0), protein: t.protein + (r.protein ?? 0) }; }, { kcal: 0, protein: 0 });
 
 function showTab(name) {
@@ -186,7 +205,8 @@ $('tabGrocery').onclick = () => showTab('grocery');
 function renderMeals() {
   $('daySeg').innerHTML = '';
   view.dayMeals.forEach((d, i) => {
-    const b = el('button', i === day ? 'on' : '', T.day(d.label));
+    if (i < todayIdx()) return;
+    const b = el('button', i === day ? 'on' : '', dayLabel(d));
     b.onclick = () => { day = i; renderMeals(); };
     $('daySeg').appendChild(b);
   });
@@ -236,7 +256,13 @@ function renderMeals() {
       [first, first.alt].forEach((opt, k) => {
         const b = el('button', (k === 1) === (r === first.alt) ? 'on' : '');
         b.append(el('small', '', T.choice(k + 1)), document.createTextNode(opt.name));
-        b.onclick = () => { if (k) picks[`${day}-${i}`] = 1; else delete picks[`${day}-${i}`]; localStorage.setItem(pickKey, JSON.stringify(picks)); renderMeals(); document.querySelectorAll('details.meal')[i].open = true; };
+        b.onclick = () => {
+          const key = pickOf(d, first);
+          if (k) picks[key] = 1; else delete picks[key];
+          localStorage.setItem(pickKey, JSON.stringify(picks));
+          renderMeals(); document.querySelectorAll('details.meal')[i].open = true;
+          load(); // the grocery list follows the pick
+        };
         row.appendChild(b);
       });
       det.appendChild(row);
@@ -292,13 +318,17 @@ function renderAll() {
 
 let first = true;
 function load() {
-  fetch(`/api/m/${encodeURIComponent(id)}${days ? '?days=' + days : ''}`)
+  const known = !!view;
+  fetch(`/api/m/${encodeURIComponent(id)}?days=${days || ''}${groceryQuery()}`)
     .then((r) => r.ok ? r.json() : Promise.reject())
     .then((v) => {
       view = v;
       useLang(v.lang === 'zh' ? 'zh' : 'en');
-      renderAll();
+      if (first) { day = todayIdx(); }
+      if (known) renderGrocery(); else renderAll(); // a refresh for the list leaves the open recipe as it is
       if (first) { showTab(params.get('tab') === 'grocery' ? 'grocery' : 'meals'); first = false; }
+      // First visit: now that the dates are known, fetch the list again from today with her saved picks.
+      if (!known && groceryQuery() !== '&from=0') load();
     })
     .catch(() => { useLang(/^zh/i.test(navigator.language) ? 'zh' : 'en'); $('empty').classList.remove('hidden'); });
 }
