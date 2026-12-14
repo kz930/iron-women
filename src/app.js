@@ -1,6 +1,7 @@
+import { movePrefItems } from './movePrefs.js';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { handle, newState, GOALS, FOCUS_LABEL, EQUIPMENT_LABEL, morningMessage, summaryMessage, workoutReminderMessage } from './brain.js';
+import { handle, newState, GOALS, FOCUS_LABEL, EQUIPMENT_LABEL, morningMessage, summaryMessage, workoutReminderMessage, buildWorkout } from './brain.js';
 import { infoFor, demoUrl } from './exercises.js';
 import { EXERCISES_ZH, FOCUS_ZH, EQUIPMENT_ZH, GOAL_ZH } from './exercises-zh.js';
 import { GOAL_FOOD_TIP_ZH } from './recipes-zh.js';
@@ -581,11 +582,13 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     const zh = store.getChat(rec.chatKey)?.lang === 'zh';
     return {
       lang: zh ? 'zh' : 'en',
+      sample: !!rec.sample, // the home page sample: no account, so no settings
       title: zh ? `${w.minutes}分钟${FOCUS_ZH[w.focus] ?? ''}训练` : `${w.minutes}-min ${FOCUS_LABEL[w.focus]} workout`,
       equipment: zh ? EQUIPMENT_ZH[w.equipment] : EQUIPMENT_LABEL[w.equipment],
       level: w.level,
       goalKey: w.goal ?? null,
       goal: w.goal ? (zh ? GOAL_ZH[w.goal] : GOALS[w.goal].label) : null,
+      fits: movePrefItems(w.prefs, { zh }), // "easy on your knees": the limits this workout was built around
       restTip: (GOALS[w.goal] ?? GOALS.health).rest,
       restSec: w.restSec ?? 50,
       circuit: w.goal === 'fat_loss', // one set of each move in a row, then repeat
@@ -629,9 +632,22 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
   }
 
   // "I finished" on the page: logs the workout the same way as replying DONE in iMessage.
+  // "Try a sample workout" on the home page: one shared 20-min workout, no phone and no chat behind it.
+  const SAMPLE_ID = 'sample-full1';
+  function sampleWorkout() {
+    if (!store.getWorkout(SAMPLE_ID)) {
+      const workout = buildWorkout({ minutes: 20, equipment: 'bodyweight', focus: 'full', level: 2, seed: 0 });
+      workout.id = SAMPLE_ID;
+      workout.restSec = GOALS.health.restSec;
+      store.saveWorkout(SAMPLE_ID, { sample: true, workout, status: 'open', createdAt: now().toISOString() });
+    }
+    return SAMPLE_ID;
+  }
+
   async function finishWorkout(id, body) {
     const rec = WORKOUT_ID.test(id) ? store.getWorkout(id) : null;
     if (!rec) return { status: 404, body: { error: 'not_found' } };
+    if (rec.sample) return { status: 200, body: { ok: true, message: 'Nice work 💪 That was a sample. Text START to get workouts made for your body and your day.' } };
     const state = store.getChat(rec.chatKey);
     const zh = state?.lang === 'zh';
     if (rec.status === 'done') return { status: 200, body: { ok: true, already: true, message: zh ? '已经记录过了 💪' : 'Already logged 💪' } };
@@ -675,6 +691,10 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       if (req.method === 'GET' && url.pathname === '/') return send(200, renderPage(), 'text/html; charset=utf-8');
       if (req.method === 'GET' && url.pathname === '/api/health') return send(200, { ok: true, service: 'iron-women' });
       if (req.method === 'GET' && url.pathname === '/api/turns') return send(200, { turns: store.lastTurns(5) });
+      if (req.method === 'GET' && url.pathname === '/sample') {
+        res.writeHead(302, { Location: `/w/${sampleWorkout()}`, 'Cache-Control': 'no-store' });
+        return res.end();
+      }
       const wPage = url.pathname.match(/^\/w\/([^/]+)$/);
       if (req.method === 'GET' && wPage) return send(200, workoutPage, 'text/html; charset=utf-8');
       const mPage = url.pathname.match(/^\/m\/([^/]+)$/);

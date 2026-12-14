@@ -224,3 +224,33 @@ test('"stop reminding me" turns every check-in off', async () => {
   assert.equal(r.state.reminders.on, false);
   assert.match(r.replies[0], /no more check-ins/i);
 });
+
+test('limits inside a workout request are saved and the workout leaves those moves out', async () => {
+  const { handle, newState } = await import('../src/brain.js');
+  const opts = { now: new Date('2026-12-14T19:00:00Z'), tz: 'America/Los_Angeles' };
+  const r = handle({ ...newState(), profile: { skipped: true } }, '20 min at home, no jumping, bad knees', opts);
+  assert.equal(r.intent, 'plan');
+  assert.deepEqual([...r.state.moves.avoid].sort(), ['jumping', 'knees']);
+  const names = r.state.active.exercises.map((e) => e.name).join(' | ');
+  assert.doesNotMatch(names, /squat|lunge|step-up|wall sit|jumping jacks|high knees/i);
+  assert.match(r.replies[0], /Fits you: .*knees/i);
+});
+
+test('the model dropping "bad knees" from a workout request does not lose it', async () => {
+  const { keepHerLimits } = await import('../src/understand.js');
+  assert.deepEqual(keepHerLimits({ commands: ['20 min at home'] }, '20 min at home, no jumping, bad knees'),
+    { commands: ['20 min at home, bad knees, no jumping'] });
+  assert.deepEqual(keepHerLimits({ commands: ['20 min at home', 'bad knees'] }, '20 min at home, bad knees'),
+    { commands: ['20 min at home', 'bad knees'] });
+  assert.deepEqual(keepHerLimits({ commands: ['meals'] }, 'what should i eat'), { commands: ['meals'] });
+});
+
+test('limits in a workout request count even while a setup question is open', async () => {
+  const { handle } = await import('../src/brain.js');
+  const opts = { now: new Date('2026-12-14T19:00:00Z'), tz: 'America/Los_Angeles' };
+  let r = handle(null, 'start', opts);
+  for (const x of ['4', '2', '3', 'skip']) r = handle(r.state, x, opts); // skipped height and weight: now on the next question
+  r = handle(r.state, '20 min at home legs, bad knees, no jumping', opts);
+  assert.equal(r.intent, 'plan');
+  assert.doesNotMatch(r.state.active.exercises.map((e) => e.name).join(' | '), /squat|lunge|step-up|wall sit|jumping jacks|high knees/i);
+});

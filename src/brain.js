@@ -239,7 +239,7 @@ export function buildWorkout({ minutes, equipment, focus, level, seed, goal = nu
     const weighted = equipment !== 'bodyweight' && pattern !== 'cardio' && Object.values(primary).some((g) => g.some(([n]) => n === name));
     exercises.push({ name, dose: dose(kind, level, weighted, minutes, goal) });
   });
-  return { minutes, equipment, focus, level, goal, exercises, ...(hasMovePrefs(prefs) ? { fits: describeMovePrefs(prefs) } : {}) };
+  return { minutes, equipment, focus, level, goal, exercises, ...(hasMovePrefs(prefs) ? { fits: describeMovePrefs(prefs), prefs: { avoid: [...(prefs.avoid ?? [])], like: [...(prefs.like ?? [])], cardio: prefs.cardio } } : {}) };
 }
 
 // "3 × 12" -> "3 rounds × 12 times", "3 × 40s" -> "3 rounds × 40 sec" (plain words, no gym jargon)
@@ -982,6 +982,11 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
   if (!raw) return out('empty', HELP);
 
   const req = parseRequest(raw);
+  // "20 min at home, no jumping, bad knees": remember the limits before any workout is built, even mid-setup.
+  if (req.minutes != null || req.equipment || req.focus) {
+    const lim = parseMovePrefs(t);
+    if (lim?.avoid?.length || lim?.like?.length || lim?.cardio !== undefined) state.moves = mergeMovePrefs(state.moves, lim);
+  }
   // "What should I do tomorrow?": a real plan from her last workout's time and gear, on a different body part.
   const nextUp = /^next workout$/.test(t);
   if (nextUp) {
@@ -1028,6 +1033,9 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       if (mp.show) return out('moves', andSetup(`🏃 Your moves: ${describeMovePrefs(state.moves) || 'no preferences yet'}.\nSay "no lunges", "bad knees" or "I love squats" to change them, or CLEAR MOVES to start over.`));
       if (mp.clear) { delete state.moves; return out('moves', andSetup('Done. I forgot your move preferences, so workouts are back to the full mix.')); }
       state.moves = mergeMovePrefs(state.moves, mp);
+      // "20 min at home, no jumping, bad knees": saved, then the workout is built with them (it shows "Fits you").
+      const alsoWorkout = !setupQ && (req.minutes != null || req.equipment || req.focus);
+      if (!alsoWorkout) {
       const said = describeMovePrefs({ avoid: mp.avoid, like: mp.like, cardio: mp.cardio });
       const got = `Got it 👍 ${said[0].toUpperCase()}${said.slice(1)} from now on. Text SETTINGS to see what I remember.`;
       const a = state.active;
@@ -1040,6 +1048,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
         return out('plan', `${got}\n\nHere's your workout again with that change:\n\n` + formatWorkout(workout, false, workoutId && workoutUrl ? workoutUrl(workoutId) : null));
       }
       return out('moves', andSetup(got));
+      }
     }
     // "ran 30 min", "did yoga for 45 minutes, 200 cal": a workout she did on her own.
     const move = parseMove(t);

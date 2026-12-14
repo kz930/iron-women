@@ -36,6 +36,7 @@ function itemsIn(phrase) {
     const key = Object.keys(MOVES).find((k) => MOVES[k].word.test(p));
     if (key) found.moves.push(key);
     else if (CARDIO_WORD.test(p)) found.cardio = true;
+    else if (Object.values(BODY).some((b) => b.said.test(p))) continue; // "no jumping, bad knees": the knees are read on their own
     else return null; // a word that is not a move (maybe food): not ours
   }
   return found.moves.length || found.cardio ? found : null;
@@ -86,6 +87,18 @@ export function describeMovePrefs(prefs) {
     ...(prefs.like ?? []).map((k) => `more ${k}`),
     ...(prefs.cardio === true ? ['cardio finishers'] : prefs.cardio === false ? ['no cardio'] : []),
   ].join(' · ');
+}
+
+// The same, one item each, for the chips on the workout page. zh: Chinese.
+const ZH_BODY = { knees: '照顾膝盖', wrists: '照顾手腕', back: '照顾腰背' };
+const ZH_MOVE = { jumping: '跳跃', burpees: '波比跳', lunges: '弓步', squats: '深蹲', 'push-ups': '俯卧撑', planks: '平板支撑', crunches: '卷腹', dips: '臂屈伸', 'step-ups': '上台阶', 'mountain climbers': '登山跑', 'glute bridges': '臀桥' };
+export function movePrefItems(prefs, { zh = false } = {}) {
+  if (!hasMovePrefs(prefs)) return [];
+  return [
+    ...(prefs.avoid ?? []).map((k) => (zh ? ZH_BODY[k] ?? `不做${ZH_MOVE[k] ?? k}` : BODY[k]?.label ?? `no ${k}`)),
+    ...(prefs.like ?? []).map((k) => (zh ? `多做${ZH_MOVE[k] ?? k}` : `more ${k}`)),
+    ...(prefs.cardio === true ? [zh ? '加有氧' : 'cardio finishers'] : prefs.cardio === false ? [zh ? '不做有氧' : 'no cardio'] : []),
+  ];
 }
 
 export const MOVE_HINT = '💡 Don\'t like a move? Say "no burpees" or "bad knees" and I\'ll swap it from now on.';

@@ -320,7 +320,7 @@ const save = () => localStorage.setItem(storeKey, String(pos));
 function renderOverview() {
   $('title').textContent = data.title;
   $('chips').innerHTML = '';
-  [data.goal && '🎯 ' + data.goal, data.equipment, T.level(data.level)].filter(Boolean)
+  [data.goal && '🎯 ' + data.goal, data.equipment, T.level(data.level), ...(data.fits ?? []).map((f) => '✅ ' + f)].filter(Boolean)
     .forEach((t) => { const c = document.createElement('span'); c.className = 'chip'; c.textContent = t; $('chips').appendChild(c); });
   $('plan').innerHTML = '';
   data.exercises.forEach((e, i) => {
@@ -476,7 +476,7 @@ document.querySelectorAll('#feel button').forEach((b) => b.onclick = async () =>
 fetch(`/api/w/${encodeURIComponent(id)}`)
   .then((r) => r.ok ? r.json() : Promise.reject())
   .then((d) => {
-    data = d; useLang(d.lang === 'zh' ? 'zh' : 'en'); langButton('w', d.lang); queue = buildQueue();
+    data = d; useLang(d.lang === 'zh' ? 'zh' : 'en'); if (!d.sample) langButton('w', d.lang); queue = buildQueue();
     pos = Math.min(Number(localStorage.getItem(storeKey) || 0), queue.length);
     // Coming back mid-workout (e.g. after a demo video): go straight back to the move you were on.
     if (data.status === 'done') renderFinish();

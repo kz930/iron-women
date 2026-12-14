@@ -290,3 +290,22 @@ test('OTHER changes only today\'s meals; tomorrow and the grocery days stay the 
   const tomorrowAfter = handle(r.state, 'meals tomorrow', opts).replies[0];
   assert.equal(tomorrowAfter, tomorrowBefore);
 });
+
+test('home page: "Try a sample workout" opens a real workout page, and DONE on it is friendly', async () => {
+  const { createApp, configFromEnv } = await import('../src/app.js');
+  const { Store } = await import('../src/store.js');
+  const app = createApp({ config: { ...configFromEnv({}), personHashSecret: 'x' }, store: new Store(null) });
+  const http = await import('node:http');
+  const srv = http.createServer(app.http);
+  await new Promise((r) => srv.listen(0, r));
+  const base = `http://localhost:${srv.address().port}`;
+  const res = await fetch(base + '/sample', { redirect: 'manual' });
+  assert.equal(res.status, 302);
+  const id = res.headers.get('location').split('/').pop();
+  const view = await (await fetch(`${base}/api/w/${id}`)).json();
+  assert.ok(view.exercises.length >= 3);
+  const done = await (await fetch(`${base}/api/w/${id}/done`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).json();
+  assert.match(done.message, /sample/i);
+  assert.match(await (await fetch(base + '/')).text(), /Try a sample workout/);
+  srv.close();
+});

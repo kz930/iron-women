@@ -1,3 +1,4 @@
+import { parseMovePrefs } from './movePrefs.js';
 // Understand everyday messages: an open model on Nebius turns what she wrote into one or two of the
 // bot's own commands, which the tested rules in brain.js then carry out. Short exact commands skip this.
 // Only the message text is sent (no phone number). If the model is off, slow or unsure, the rules run as before.
@@ -80,10 +81,28 @@ export async function understand({ fetchImpl, baseUrl, apiKey, model, text, just
     messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: String(text).slice(0, 500) + note }],
   });
   if (!res.ok) return { route: null, telemetry: res.telemetry, error: res.error };
-  return { route: keepHerNumbers(parseRoute(res.text), text), telemetry: res.telemetry };
+  return { route: keepHerLimits(keepHerNumbers(parseRoute(res.text), text), text), telemetry: res.telemetry };
 }
 
 // A minute count or amount the model wrote must be one she wrote. Times like "7am" may come from words ("早上7点").
+// Limits she wrote inside a workout request ("bad knees", "no jumping") ride along with the workout command,
+// even when the model leaves them out.
+export function keepHerLimits(route, text) {
+  if (!route?.commands) return route;
+  const mp = parseMovePrefs(text);
+  if (!mp?.avoid?.length && !mp?.like?.length) return route;
+  if (route.commands.some((c) => parseMovePrefs(c))) return route; // the model kept them
+  const words = [
+    ...mp.avoid.map((k) => (['knees', 'wrists', 'back'].includes(k) ? `bad ${k}` : `no ${k}`)),
+    ...mp.like.map((k) => `I love ${k}`),
+  ];
+  const i = route.commands.findIndex((c) => /^\d+ min\b/i.test(c));
+  if (i < 0) return route;
+  const commands = [...route.commands];
+  commands[i] = `${commands[i]}, ${words.join(', ')}`;
+  return { commands };
+}
+
 export function keepHerNumbers(route, text) {
   if (!route?.commands) return route;
   // Asking what to eat is never a workout.
