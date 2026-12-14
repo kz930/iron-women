@@ -95,3 +95,24 @@ test('a first Chinese hello is remembered, so START comes back in Chinese', asyn
   await app.brain({ text: 'START', session: 'zh1' });
   assert.equal(store.getChat('web:zh1').lang, 'zh');
 });
+
+test('a reminder time she never said is refused', async () => {
+  const { keepHerNumbers } = await import('../src/understand.js');
+  assert.equal(keepHerNumbers({ commands: ['workout 7am'] }, '明天做什么运动'), null);
+  assert.equal(keepHerNumbers({ commands: ['workout 7am'] }, 'what should I do tomorrow?'), null);
+  assert.deepEqual(keepHerNumbers({ commands: ['workout 7am'] }, '明天早上七点提醒我'), { commands: ['workout 7am'] });
+  assert.deepEqual(keepHerNumbers({ commands: ['workout 6pm'] }, 'remind me at 6pm'), { commands: ['workout 6pm'] });
+});
+
+test('"next workout" plans from her last workout, on another body part', async () => {
+  const { handle, newState } = await import('../src/brain.js');
+  const opts = { now: new Date('2026-12-13T18:00:00Z'), tz: 'America/Los_Angeles' };
+  let st = { ...newState(), profile: { skipped: true } };
+  ({ state: st } = handle(st, '25 min dumbbells legs', opts));
+  const r = handle(st, 'next workout', opts);
+  assert.match(r.intent, /^plan/);
+  assert.equal(r.state.active.minutes, 25);
+  assert.equal(r.state.active.equipment, 'dumbbells');
+  assert.equal(r.state.active.focus, 'upper');
+  assert.match(r.replies.join('\n'), /good next workout/);
+});

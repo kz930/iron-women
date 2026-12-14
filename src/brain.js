@@ -119,6 +119,8 @@ export const EQUIPMENT_LABEL = {
   bands: 'bands',
   gym: 'gym',
 };
+// After one body part, the next workout trains another.
+const NEXT_FOCUS = { lower: 'upper', upper: 'lower', back: 'arms', arms: 'lower', core: 'full', full: 'lower' };
 export const FOCUS_LABEL = {
   full: 'Full-body', lower: 'Legs & glutes', upper: 'Upper-body', core: 'Core',
   back: 'Back & posture', arms: 'Chest, shoulders & arms',
@@ -941,6 +943,12 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
   if (!raw) return out('empty', HELP);
 
   const req = parseRequest(raw);
+  // "What should I do tomorrow?": a real plan from her last workout's time and gear, on a different body part.
+  const nextUp = /^next workout$/.test(t);
+  if (nextUp) {
+    const last = state.lastWorkout ?? state.active ?? {};
+    Object.assign(req, { minutes: last.minutes ?? 20, equipment: last.equipment ?? 'bodyweight', focus: NEXT_FOCUS[last.focus] ?? 'full' });
+  }
   const asksWorkout = req.minutes != null || req.equipment || req.focus || /workout|train|exercise|lift/.test(t);
   const bareNumber = /^\s*\d{1,2}\s*$/.test(wordsToDigits(t));
 
@@ -1282,7 +1290,8 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     if (workoutId) workout.id = workoutId;
     workout.restSec = (GOALS[workout.goal] ?? GOALS.health).restSec;
     state.active = workout;
-    const note = minutes > 90 ? 'I capped it at 90 minutes.\n' : '';
+    state.lastWorkout = { minutes: workout.minutes, equipment: workout.equipment, focus: workout.focus };
+    const note = (nextUp ? 'Here is a good next workout for you:\n' : '') + (minutes > 90 ? 'I capped it at 90 minutes.\n' : '');
     const cycleTip = phase ? `\n\n${phaseLine(phase)}: ${phase.train}${phase.level ? ' I made this one a little lighter.' : ''}` : '';
     // The first two workouts teach her she can say what she does not like.
     let hint = '';

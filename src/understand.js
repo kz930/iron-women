@@ -11,6 +11,7 @@ Turn the message into 1 or 2 commands from this list, filled in with her details
 Commands (copy the shape exactly, in English):
 WORKOUTS
 - "<N> min at home <body part>" / "<N> min dumbbells <body part>" / "<N> min at the gym" : she wants a workout now. <N> is HER number of minutes
+- "next workout" : she asks what to do today or tomorrow, or wants a plan, but gives no minutes
 - "done" / "done too easy" / "done too hard" : she finished the workout
 - "ran <N> min" / "walked <N> min" / "did yoga <N> min" : log a workout she did on her own
 - "skip" : she is resting today
@@ -32,7 +33,7 @@ REMINDERS
 OTHER
 - "stats" / "dashboard" (charts of her progress) / "settings" / "help"
 
-Rules: never invent foods, numbers or times she did not say. Copy her numbers exactly (20 stays 20). Use dates as she said them. If she says "tomorrow at 7" for a workout, use "workout 7am".
+Rules: never invent foods, numbers or times she did not say. Copy her numbers exactly (20 stays 20). Use dates as she said them. If she says "tomorrow at 7" for a workout, use "workout 7am". Use a reminder command only when she asks to be reminded or gives a time. A question like "what should I do tomorrow?" or "明天做什么运动" is "next workout", never a reminder.
 If a message mixes a command and a question, give the command. If unsure, reply {"chat":true}.`;
 
 const CJK = /[㐀-鿿]/;
@@ -75,6 +76,9 @@ export async function understand({ fetchImpl, baseUrl, apiKey, model, text, just
 // A minute count or amount the model wrote must be one she wrote. Times like "7am" may come from words ("早上7点").
 export function keepHerNumbers(route, text) {
   if (!route?.commands) return route;
+  // A reminder time needs a time in her words: a number, 七点, am/pm, noon... Never one the model made up.
+  const saysTime = /\d|[一二三四五六七八九十两]\s*点|\b(am|pm|noon|midnight)\b|中午|半夜/i.test(String(text));
+  if (!saysTime && route.commands.some((c) => /^(workout|morning|summary)\s+\d/i.test(c))) return null;
   const hers = new Set(String(text).match(/\d+/g) ?? []);
   if (!hers.size) return route;
   const ok = route.commands.every((c) => (c.match(/\b\d+(?=\s*(?:min|minutes?|x|times?|kg|lb|g)\b)/gi) ?? []).every((n) => hers.has(n)));
