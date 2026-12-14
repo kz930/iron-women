@@ -60,6 +60,10 @@
   .recipe ul, .recipe ol { margin: 0 0 12px; padding-left: 1.15rem; }
   .recipe li { margin-bottom: 5px; }
   .recipe .plus { color: var(--muted); font-size: .9rem; margin: -6px 0 12px; }
+  .choice { display: flex; gap: 6px; padding: 0 18px 14px 78px; }
+  .choice button { flex: 1; border: 1.5px solid var(--line); background: none; border-radius: 12px; padding: 8px 10px; font: inherit; font-size: .85rem; color: var(--muted); cursor: pointer; text-align: left; line-height: 1.25; }
+  .choice button.on { border-color: var(--brand); color: var(--ink); background: var(--brand-soft); font-weight: 600; }
+  .choice small { display: block; font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--brand); }
 
   /* Grocery */
   .schedule { font-size: .9rem; color: var(--muted); }
@@ -125,6 +129,11 @@ const fmt = (n) => Number(n).toLocaleString('en-US');
 let view, day = 0, days = Number(params.get('days')) || null;
 const checkKey = 'iw-groc-' + id;
 const checked = new Set(JSON.parse(localStorage.getItem(checkKey) || '[]'));
+// Which of the two choices she picked for each meal, per day: kept on this phone.
+const pickKey = 'iw-pick-' + id;
+const picks = JSON.parse(localStorage.getItem(pickKey) || '{}');
+const chosen = (d, i) => (picks[`${day}-${i}`] && d.items[i].alt ? d.items[i].alt : d.items[i]);
+const dayTotals = (d) => d.items.reduce((t, _, i) => { const r = chosen(d, i); return { kcal: t.kcal + (r.kcal ?? 0), protein: t.protein + (r.protein ?? 0) }; }, { kcal: 0, protein: 0 });
 
 function showTab(name) {
   $('tabMeals').classList.toggle('on', name === 'meals');
@@ -143,7 +152,8 @@ function renderMeals() {
     b.onclick = () => { day = i; renderMeals(); };
     $('daySeg').appendChild(b);
   });
-  const d = view.dayMeals[day];
+  const base = view.dayMeals[day];
+  const d = { ...base, ...(view.hide ? {} : dayTotals(base)) };
 
   const t = $('totals');
   t.innerHTML = '';
@@ -167,12 +177,13 @@ function renderMeals() {
   }
 
   $('mealCards').innerHTML = '';
-  d.items.forEach((r, i) => {
+  d.items.forEach((first, i) => {
+    const r = chosen(d, i);
     const det = el('details', 'meal');
     if (i === 0) det.open = true;
     const sum = el('summary');
     const what = el('div', 'what');
-    what.append(el('div', 'kind', r.meal), el('div', 'name', r.name),
+    what.append(el('div', 'kind', r.meal + (first.alt ? ' · 2 choices' : '')), el('div', 'name', r.name),
       el('div', 'facts', [r.kcal != null && `~${r.kcal} cal`, r.protein != null && `${r.protein} g protein`, `${r.min} min`].filter(Boolean).join(' · ')));
     sum.append(el('div', 'icon', r.icon), what, el('div', 'chev', '›'));
     const rec = el('div', 'recipe');
@@ -181,7 +192,19 @@ function renderMeals() {
     if (r.staples.length) rec.appendChild(el('div', 'plus', 'Plus: ' + r.staples.join(', ')));
     rec.appendChild(el('h4', '', 'Steps'));
     const ol = el('ol'); r.steps.forEach((x) => ol.appendChild(el('li', '', x))); rec.appendChild(ol);
-    det.append(sum, rec);
+    det.append(sum);
+    // Two choices: tap one to see its recipe; totals follow her pick.
+    if (first.alt) {
+      const row = el('div', 'choice');
+      [first, first.alt].forEach((opt, k) => {
+        const b = el('button', (k === 1) === (r === first.alt) ? 'on' : '');
+        b.append(el('small', '', k ? 'Choice 2' : 'Choice 1'), document.createTextNode(opt.name));
+        b.onclick = () => { if (k) picks[`${day}-${i}`] = 1; else delete picks[`${day}-${i}`]; localStorage.setItem(pickKey, JSON.stringify(picks)); renderMeals(); document.querySelectorAll('details.meal')[i].open = true; };
+        row.appendChild(b);
+      });
+      det.appendChild(row);
+    }
+    det.appendChild(rec);
     $('mealCards').appendChild(det);
   });
   $('tip').textContent = view.tip;

@@ -506,7 +506,12 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     if (!rec) return null;
     const days = [1, 3, 7].includes(Number(daysParam)) ? Number(daysParam) : rec.days ?? 3;
     const dayMeals = rec.plans.slice(0, 2).map((plan, i) => {
-      const items = MEALS.map((m) => recipeDetail(plan[m], { hide: rec.hide })).filter(Boolean);
+      const alt = rec.alts?.[i] ?? {};
+      const items = MEALS.map((m) => {
+        const r = recipeDetail(plan[m], { hide: rec.hide });
+        if (r && alt[m] && alt[m] !== plan[m]) r.alt = recipeDetail(alt[m], { hide: rec.hide });
+        return r;
+      }).filter(Boolean);
       return {
         label: i === 0 ? 'Today' : 'Tomorrow', items,
         kcal: rec.hide ? null : items.reduce((n, r) => n + r.kcal, 0),
