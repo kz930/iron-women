@@ -242,7 +242,7 @@ let T = TEXT[/^zh/i.test(navigator.language) ? 'zh' : 'en'];
 function useLang(lang) {
   T = TEXT[lang] ?? TEXT.en;
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
-  if (lang === 'zh') document.title = '你的训练 · Iron Women';
+  if (lang === 'zh') { document.title = '你的训练 · 钢铁女人'; document.querySelector('.brand').textContent = '钢铁女人'; }
   document.querySelectorAll('[data-t]').forEach((el) => { el.innerHTML = T[el.dataset.t]; });
 }
 

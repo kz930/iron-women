@@ -93,7 +93,7 @@ export function detectLang(text, prev) {
 const ZH_SYSTEM = `Translate each text message from a fitness coach into natural Simplified Chinese, the way a friend texts. Keep it short.
 Keep exactly as they are: links, numbers, units like cal, g, min, kg, emoji, line breaks, bullets and numbering.
 Keep UPPERCASE commands in English (DONE, UNDO, MEALS, STATS, DASHBOARD, SETTINGS, SKIP, STOP, NO WORKOUT REMINDER). Translate example replies in quotes into natural Chinese she could send, like "30 min at home" -> "在家30分钟". Never repeat a phrase in brackets.
-Food and exercise names: translate them, unless already Chinese. Keep Chinese words exactly as they are.
+Food and exercise names: translate them, unless already Chinese. Keep Chinese words exactly as they are. The coach's name is 钢铁女人 (never 铁娘子).
 Reply with JSON only: {"messages":["...", "..."]}, one for each message, same order.`;
 
 // Returns the replies in Chinese, or null (then the English replies are sent).
@@ -102,7 +102,7 @@ const MOVE_NAMES = Object.entries(EXERCISES_ZH).map(([en, zh]) => [en, zh.name])
 export function withChineseMoveNames(text) {
   let out = String(text ?? '');
   for (const [en, zh] of MOVE_NAMES) out = out.split(en).join(zh);
-  return out;
+  return out.replace(/Iron Women/g, '钢铁女人'); // the coach's Chinese name, never 铁娘子
 }
 
 export async function toChinese({ fetchImpl, baseUrl, apiKey, model, replies }) {

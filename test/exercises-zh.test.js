@@ -29,3 +29,9 @@ test('messages use the same Chinese move names as the workout page', async () =>
   assert.match(out, /4\. 平板支撑拍肩（每边）/);
   assert.match(out, /5\. 平板支撑$/);
 });
+
+test('the coach is called 钢铁女人 in Chinese', async () => {
+  const { withChineseMoveNames } = await import('../src/understand.js');
+  assert.equal(withChineseMoveNames("Hi! I'm your Iron Women coach"), "Hi! I'm your 钢铁女人 coach");
+  assert.equal(withChineseMoveNames('https://iron-women-production.up.railway.app'), 'https://iron-women-production.up.railway.app');
+});
