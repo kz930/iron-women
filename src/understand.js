@@ -146,7 +146,7 @@ export const LANG_REPLY = {
 
 const ZH_SYSTEM = `Translate each text message from a fitness coach into natural Simplified Chinese, the way a friend texts. Keep it short.
 Keep exactly as they are: links, numbers, units like cal, g, min, kg, emoji, line breaks, bullets and numbering.
-Keep UPPERCASE commands in English (DONE, UNDO, MEALS, STATS, DASHBOARD, SETTINGS, SKIP, STOP, NO WORKOUT REMINDER). Translate example replies in quotes into natural Chinese she could send, like "30 min at home" -> "在家30分钟". Never repeat a phrase in brackets.
+Keep UPPERCASE commands in English (DONE, UNDO, MEALS, STATS, DASHBOARD, SETTINGS, SKIP, STOP, NO WORKOUT REMINDER). Translate example replies in quotes into natural Chinese she could send, like "30 min at home" -> "在家30分钟". Never repeat a phrase in brackets. Keep link markers like [[L0]] exactly as they are, in the same place.
 Food and exercise names: translate them, unless already Chinese. Keep Chinese words exactly as they are. The coach's name is 钢铁女人 (never 铁娘子).
 Reply with JSON only: {"messages":["...", "..."]}, one for each message, same order.`;
 
@@ -175,15 +175,18 @@ export async function toChinese({ fetchImpl, baseUrl, apiKey, model, replies }) 
 }
 
 async function translateOnce({ fetchImpl, baseUrl, apiKey, model, todo }) {
+  // Links go to the model as [[L0]], [[L1]]... so it cannot change them; they are put back after.
+  const links = [];
+  const hide = (m) => m.replace(/https?:\/\/[^\s)]+/g, (u) => `[[L${links.push(u) - 1}]]`);
   const res = await nebiusChat({
     fetchImpl, baseUrl, apiKey, model, maxTokens: 1800, temperature: 0.2, timeoutMs: 12000,
-    messages: [{ role: 'system', content: ZH_SYSTEM }, { role: 'user', content: JSON.stringify({ messages: todo.map(withChineseMoveNames) }) }],
+    messages: [{ role: 'system', content: ZH_SYSTEM }, { role: 'user', content: JSON.stringify({ messages: todo.map((m) => hide(withChineseMoveNames(m))) }) }],
   });
   if (!res.ok) return null;
   try {
     const json = JSON.parse(res.text.slice(res.text.indexOf('{'), res.text.lastIndexOf('}') + 1));
-    const out = json.messages;
-    if (!Array.isArray(out) || out.length !== todo.length || out.some((m) => typeof m !== 'string' || !m.trim())) return null;
+    if (!Array.isArray(json.messages) || json.messages.length !== todo.length || json.messages.some((m) => typeof m !== 'string' || !m.trim())) return null;
+    const out = json.messages.map((m) => m.replace(/\[\[\s*L(\d+)\s*\]\]/g, (k, i) => links[i] ?? k));
     // Links must survive the translation; if one went missing, send the English.
     for (let i = 0; i < todo.length; i++) {
       for (const url of todo[i].match(/https?:\/\/\S+/g) ?? []) if (!out[i].includes(url.replace(/[).,]+$/, ''))) return null;

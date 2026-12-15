@@ -259,3 +259,16 @@ test('short words the rules know skip the model: hello, stretch, warm-up, cool-d
   for (const t of ['你好', '拉伸', '拉伸！', '瑜伽', '热身', '放松', 'stretch', 'warm up']) assert.equal(shouldUnderstand(t, null), false, t);
   assert.equal(shouldUnderstand('我想拉伸一下 腿好酸', null), true);
 });
+
+test('translation: links are hidden from the model and put back, so a changed link cannot break it', async () => {
+  const { toChinese } = await import('../src/understand.js');
+  let sent = '';
+  const fetchImpl = async (url, opts) => {
+    sent = JSON.parse(opts.body).messages[1].content;
+    const msgs = JSON.parse(sent).messages.map((m) => '中文 ' + m.replace('Timer', '计时器'));
+    return new Response(JSON.stringify({ model: 'm', choices: [{ message: { content: JSON.stringify({ messages: msgs }) } }] }), { status: 200 });
+  };
+  const out = await toChinese({ fetchImpl, baseUrl: 'https://x/v1', apiKey: 'k', model: 'm', replies: ['Timer: https://iron.example/w/abc_1'] });
+  assert.doesNotMatch(sent, /iron\.example/);
+  assert.equal(out[0], '中文 计时器: https://iron.example/w/abc_1');
+});
