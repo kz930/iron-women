@@ -1,5 +1,5 @@
 import { safetyLevel, withPainNote, URGENT_REPLY } from './safety.js';
-import { warmupFor, cooldownFor, MOBILITY_ZH } from './mobility.js';
+import { warmupFor, cooldownFor, mobMinutes, MOBILITY_ZH } from './mobility.js';
 import { movePrefItems } from './movePrefs.js';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -609,8 +609,10 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     return {
       lang: zh ? 'zh' : 'en',
       kind: flow ? 'flow' : 'strength',
-      warmup: flow ? [] : mob(warmupFor(w.focus, w.prefs)),
-      cooldown: flow ? [] : mob(cooldownFor(w.focus, w.prefs)),
+      warmup: flow ? [] : mob(warmupFor(w.focus, w.prefs, w.minutes)),
+      cooldown: flow ? [] : mob(cooldownFor(w.focus, w.prefs, w.minutes)),
+      warmMin: flow ? 0 : mobMinutes(warmupFor(w.focus, w.prefs, w.minutes)),
+      coolMin: flow ? 0 : mobMinutes(cooldownFor(w.focus, w.prefs, w.minutes)),
       sample: !!rec.sample, // the home page sample: no account, so no settings
       title: flow ? (zh ? `${w.minutes}分钟瑜伽拉伸` : `${w.minutes}-min Yoga & stretch`)
         : zh ? `${w.minutes}分钟${FOCUS_ZH[w.focus] ?? ''}训练` : `${w.minutes}-min ${FOCUS_LABEL[w.focus]} workout`,

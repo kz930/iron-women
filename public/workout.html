@@ -238,7 +238,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;
 // ---------- Words: English, or Chinese for people who text the coach in Chinese.
 const TEXT = {
   en: {
-    todayMoves: "Today's moves", warmTitle: '🔥 Warm up first (3 min)', coolTitle: '🧊 Cool down after (3 min)',
+    todayMoves: "Today's moves", warmTitle: (n) => `🔥 Warm up first (${n} min)`, coolTitle: (n) => `🧊 Cool down after (${n} min)`,
     howFlow: (r) => `<b>How it works:</b> hold each pose and keep breathing. The timer counts for you, with ${r} seconds to move into the next pose. Poses marked "each side": do one side, then the other.`,
     foot: 'A fitness guide, not medical advice. Stop if anything hurts.', howTo: 'How to do it', demo: '▶ Watch a demo video',
     skip: 'Skip move', start: '▶ Start', complete: 'Workout complete!', feel: 'How did it feel?',
@@ -262,7 +262,7 @@ const TEXT = {
     voice: 'en-US',
   },
   zh: {
-    todayMoves: '今天的动作', warmTitle: '🔥 先热身（3分钟）', coolTitle: '🧊 练完放松（3分钟）',
+    todayMoves: '今天的动作', warmTitle: (n) => `🔥 先热身（${n}分钟）`, coolTitle: (n) => `🧊 练完放松（${n}分钟）`,
     howFlow: (r) => `<b>怎么练：</b>每个姿势保持住，持续呼吸。计时器帮你数，姿势之间有${r}秒换动作。标着"每边"的姿势，先做一边再做另一边。`,
     foot: '这是健身指导，不是医疗建议。哪里痛就停下来。', howTo: '动作要领', demo: '▶ 看示范视频',
     skip: '跳过这个动作', start: '▶ 开始', complete: '训练完成！', feel: '感觉怎么样？',
@@ -358,8 +358,8 @@ function renderOverview() {
     el.innerHTML = list?.length ? `<b>${title}</b><br>` : '';
     (list ?? []).forEach((x) => { const line = document.createElement('div'); line.textContent = `• ${x.name} · ${T.secs(x.sec)}`; el.appendChild(line); });
   };
-  mobList($('warmNote'), T.warmTitle, data.warmup);
-  mobList($('coolNote'), T.coolTitle, data.cooldown);
+  mobList($('warmNote'), T.warmTitle(data.warmMin ?? 3), data.warmup);
+  mobList($('coolNote'), T.coolTitle(data.coolMin ?? 3), data.cooldown);
   $('startBtn').textContent = pos > 0 && pos < queue.length ? T.cont : T.startW;
   show('overview');
 }

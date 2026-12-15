@@ -409,7 +409,7 @@ test('warm-up and cool-down match the day, and skip knee-heavy moves for bad kne
   const say = chat();
   const legs = say('30 min legs');
   assert.match(legs.replies[0], /🔥 Warm up 3 min: march in place · leg swings · hip circles · slow half squats/);
-  assert.match(legs.replies[0], /🧊 Cool down 3 min: standing quad stretch · hamstring stretch · figure-4 glute stretch · child's pose/);
+  assert.match(legs.replies[0], /🧊 Cool down 4 min: standing quad stretch · hamstring stretch · figure-4 glute stretch · child's pose/);
   say('skip');
   assert.match(say('30 min upper body').replies[0], /Warm up 3 min: march in place · arm circles · cat-cow · wall push-ups[\s\S]*Cool down 3 min: chest opener stretch/);
   say('skip'); say('bad knees');
@@ -453,7 +453,7 @@ test('WARM UP and COOL DOWN on their own: for today\'s body part, not logged', (
   const say = chat();
   const w = say('warm up');
   assert.equal(w.intent, 'mobility');
-  assert.match(w.replies[0], /🔥 3-min warm-up:\n1\. March in place: 45 sec/);
+  assert.match(w.replies[0], /🔥 2-min warm-up:\n1\. March in place: 45 sec/);
   say('30 min legs');
   assert.match(say('warm up').replies[0], /warm-up for legs & glutes[\s\S]*Leg swings: 40 sec each side/);
   const c = say('cool down');
@@ -470,4 +470,21 @@ test('people learn about stretching: welcome, rest days, tired, help', () => {
   assert.match(say('skip').replies[0], /STRETCH for an easy 15 min/);
   assert.match(say('I feel tired').replies[0], /Feeling stiff\? Text STRETCH/);
   assert.match(say('help').replies[0], /STRETCH or "20 min yoga"/);
+});
+
+test('Chinese hello gets the welcome; stretch during setup pauses it until the next DONE', () => {
+  const say = chat();
+  assert.equal(say('你好').intent, 'welcome');
+  say('20 min legs'); say('done');
+  const s = say('拉伸！');
+  assert.match(s.replies[0], /15-min Yoga & stretch/);
+  assert.match(say('done').replies[0], /Nice stretch[\s\S]*What's your main goal/);
+});
+
+test('short workouts get a short warm-up and cool-down', () => {
+  const say = chat();
+  const short = say('10 min at home').replies[0];
+  assert.match(short, /🔥 Warm up 1 min: march in place · arm circles\n/);
+  assert.match(short, /🧊 Cool down 2 min: hamstring stretch · figure-4 glute stretch\n/);
+  assert.match(say('30 min at home').replies[0], /🔥 Warm up 2 min: march in place · arm circles · hip circles · slow half squats/);
 });

@@ -79,8 +79,12 @@ function fit(list, prefs) {
   }
   return out;
 }
-export const warmupFor = (focus, prefs) => fit(WARMUP[DAY[focus] ?? 'full'], prefs);
-export const cooldownFor = (focus, prefs) => fit(COOLDOWN[DAY[focus] ?? 'full'], prefs);
+// A workout of 15 minutes or less gets a short warm-up and cool-down: 2 moves, at most 30 sec each.
+const shorten = (list, minutes) => (minutes != null && minutes <= 15 ? list.slice(0, 2).map((x) => ({ ...x, sec: Math.min(x.sec, 30) })) : list);
+export const warmupFor = (focus, prefs, minutes) => shorten(fit(WARMUP[DAY[focus] ?? 'full'], prefs), minutes);
+export const cooldownFor = (focus, prefs, minutes) => shorten(fit(COOLDOWN[DAY[focus] ?? 'full'], prefs), minutes);
+// How long a warm-up or cool-down takes, in whole minutes (a move done on each side counts twice).
+export const mobMinutes = (list) => Math.max(1, Math.round(list.reduce((t, x) => t + x.sec * (/\(each side\)/.test(x.name) ? 2 : 1), 0) / 60));
 
 // Yoga & stretch, in the order they are done: standing, then down to the floor, then rest.
 // keep: always in. The others are added for longer sessions, in this order of priority.

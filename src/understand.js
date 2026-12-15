@@ -16,7 +16,9 @@ WORKOUTS
 - "<N> min at home <body part>" / "<N> min dumbbells <body part>" / "<N> min at the gym" : she wants a workout now. <N> is HER number of minutes
 - "next workout" : she asks what WORKOUT or exercise to do today or tomorrow (练什么, 做什么运动), but gives no minutes
 - "done" / "done too easy" / "done too hard" : she finished the workout
-- "ran <N> min" / "walked <N> min" / "did yoga <N> min" : log a workout she did on her own
+- "<N> min stretch" : she wants a yoga or stretch session now (拉伸, 瑜伽, 伸展, 想拉伸一下). Use 15 if she gives no minutes
+- "warm up" / "cool down" : she wants a short warm-up (热身) or cool-down (放松) now
+- "ran <N> min" / "walked <N> min" / "did yoga <N> min" : log a workout she did on her own. Only when she says she ALREADY did it (跑了, 做了瑜伽)
 - "skip" : she is resting today
 - "sleep, jog tomorrow" / "not now" / "tired" : she won't train now (keep "sleep" and any move she plans for later)
 FOOD
@@ -42,10 +44,14 @@ If a message mixes a command and a question, give the command. If unsure, reply 
 
 const CJK = /[㐀-鿿]/;
 
+// Short words the rules already know in both languages: a greeting, stretch, warm-up or cool-down.
+const RULES_KNOW = /^(?:hi|hello|hey|start|stretch|yoga|warm ?up|cool ?down|你好|您好|嗨|哈喽|哈啰|开始|在吗|拉伸|伸展|瑜伽|热身|放松)[\s!！.。~～呀啊吧呢]*$/i;
+
 // Natural sentences go to the model first; short exact commands ("workout 6pm", "too easy", "2") and setup answers don't.
 export function shouldUnderstand(text, state) {
   if (!couldUnderstand(text, state)) return false;
   const t = String(text ?? '').trim();
+  if (RULES_KNOW.test(t)) return false;
   if (CJK.test(t)) return true;
   return t.split(/\s+/).length >= 4;
 }

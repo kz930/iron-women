@@ -1,7 +1,7 @@
 import { fixTypos } from './typos.js';
 import { parseMovePrefs, mergeMovePrefs, avoids, likes, hasMovePrefs, describeMovePrefs, MOVE_HINT } from './movePrefs.js';
 import { infoFor } from './exercises.js';
-import { warmupFor, cooldownFor, buildFlow, FLOW_WORDS } from './mobility.js';
+import { warmupFor, cooldownFor, mobMinutes, buildFlow, FLOW_WORDS } from './mobility.js';
 import {
   parsePantry, parseDiet, describeAvoid, unusedAvoids, recipesFromPantry, formatRecipe,
   mealPlan, mealAlternatives, mealReroll, formatMealPlan, recipeById, groceryList, groceryData, plansForDays, MEALS, parseStyles, describeStyles, parseOtherStyle, labelOf,
@@ -283,14 +283,15 @@ export function humanDose(dose) {
 const shortName = (n) => n.replace(/\s*\(each side\)$/, '');
 function formatWorkout(w, assumedEquipment, url) {
   if (w.kind === 'flow') return formatFlow(w, url);
+  const warm = warmupFor(w.focus, w.prefs, w.minutes), cool = cooldownFor(w.focus, w.prefs, w.minutes);
   const lines = [
     `🏋️‍♀️ ${w.minutes}-min ${FOCUS_LABEL[w.focus]} workout (${EQUIPMENT_LABEL[w.equipment]}, level ${w.level})`,
     ...(w.homeKit ? [`Using your ${KIT_LABEL[w.equipment]} 🏠 No ${KIT_LABEL[w.equipment]} today? Reply NO WEIGHTS and I'll swap.`] : []),
     ...(w.goal ? [`🎯 Goal: ${GOALS[w.goal].label}`] : []),
-    `🔥 Warm up 3 min: ${warmupFor(w.focus, w.prefs).map((x) => shortName(x.name).toLowerCase()).join(' · ')}`,
+    `🔥 Warm up ${mobMinutes(warm)} min: ${warm.map((x) => shortName(x.name).toLowerCase()).join(' · ')}`,
     ...w.exercises.map((e, i) => `${i + 1}. ${e.name}: ${humanDose(e.dose)}${infoFor(e.name) ? ` (${infoFor(e.name).cue})` : ''}`),
     `${(GOALS[w.goal] ?? GOALS.health).rest} Stop if anything hurts.`,
-    `🧊 Cool down 3 min: ${cooldownFor(w.focus, w.prefs).map((x) => shortName(x.name).toLowerCase()).join(' · ')}`,
+    `🧊 Cool down ${mobMinutes(cool)} min: ${cool.map((x) => shortName(x.name).toLowerCase()).join(' · ')}`,
     ...(w.fits ? [`✅ Fits you: ${w.fits}`] : []),
   ];
   if (url) lines.push(`👉 Timer for the warm-up, each move and the cool-down: ${url}`);
@@ -1113,7 +1114,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
   const asksWorkout = req.minutes != null || req.equipment || req.focus || /workout|train|exercise|lift/.test(t);
   const bareNumber = /^\s*\d{1,2}\s*$/.test(wordsToDigits(t));
 
-  if (/^(start|hi|hello|hey|begin)\b/.test(t) && !asksWorkout) {
+  if ((/^(start|hi|hello|hey|begin)\b/.test(t) || /^(你好|您好|嗨|哈喽|哈啰|开始|在吗)/.test(t)) && !asksWorkout) {
     if (!state.profile) {
       state.onboarding = null;
       state.resumeSetup = 'goal'; // asked right after her first DONE
@@ -1131,7 +1132,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     const list = (warm ? warmupFor : cooldownFor)(focus, state.moves);
     const link = warm && state.active?.id && workoutUrl ? `\n👉 Then start today's workout: ${workoutUrl(state.active.id)}` : '';
     const what = focus === 'full' ? '' : ` for ${FOCUS_LABEL[focus].toLowerCase()}`;
-    return out('mobility', `${warm ? '🔥 3-min warm-up' : '🧊 3-min cool-down'}${what}:\n` +
+    return out('mobility', `${warm ? `🔥 ${mobMinutes(list)}-min warm-up` : `🧊 ${mobMinutes(list)}-min cool-down`}${what}:\n` +
       list.map((x, i) => `${i + 1}. ${shortName(x.name)}: ${x.sec} sec${/\(each side\)/.test(x.name) ? ' each side' : ''}${infoFor(x.name) ? ` (${infoFor(x.name).cue})` : ''}`).join('\n') +
       (warm ? (link || '\nThen text your time and place for today\'s workout.') : '\nBreathe slowly. Want more? Text STRETCH for 15 min of yoga & stretching.'));
   }
@@ -1366,7 +1367,11 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       return out('plan', formatWorkout(workout, true, workoutId && workoutUrl ? workoutUrl(workoutId) : null) +
         '\n\nThat\'s a taste 💪 Reply DONE when you finish. To make the next ones fit you:\n' + SETUP_Q[state.onboarding]);
     }
-    if (workoutRequest && /\b(done|finished)\b/.test(t) && state.active && SETUP_Q[state.onboarding]) {
+    // Asking for a stretch during setup: give it now, and ask the setup question again after her next DONE.
+    if (FLOW_WORDS.test(t) && !/\b(?:did|done|finished|went to)\b/.test(t) && SETUP_Q[state.onboarding]) {
+      state.resumeSetup = state.onboarding;
+      state.onboarding = null;
+    } else if (workoutRequest && /\b(done|finished)\b/.test(t) && state.active && SETUP_Q[state.onboarding]) {
       state.resumeSetup = state.onboarding; // log the sample, then go back to the setup question
       state.onboarding = null;
     } else if (workoutRequest) {

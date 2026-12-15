@@ -254,3 +254,8 @@ test('limits in a workout request count even while a setup question is open', as
   assert.equal(r.intent, 'plan');
   assert.doesNotMatch(r.state.active.exercises.map((e) => e.name).join(' | '), /squat|lunge|step-up|wall sit|jumping jacks|high knees/i);
 });
+
+test('short words the rules know skip the model: hello, stretch, warm-up, cool-down', () => {
+  for (const t of ['你好', '拉伸', '拉伸！', '瑜伽', '热身', '放松', 'stretch', 'warm up']) assert.equal(shouldUnderstand(t, null), false, t);
+  assert.equal(shouldUnderstand('我想拉伸一下 腿好酸', null), true);
+});
