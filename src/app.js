@@ -55,6 +55,7 @@ const ASK_WORKOUT_CHIPS = [
   { label: '30 min at home, legs', text: 'I have 30 minutes at home and want to work my legs' },
   { label: '20 min, dumbbells, upper body', text: '20 minutes with dumbbells, upper body' },
   { label: '45 min at the gym', text: '45 minutes at the gym, full body' },
+  { label: '🧘 15 min stretch', text: '15 min stretch' },
 ];
 const FOOD_CHIP = { label: 'I have chicken, rice, spinach 🍳', text: 'I have chicken, rice and spinach' };
 export function suggestionsFor(intent, state) {
@@ -93,6 +94,7 @@ export function suggestionsFor(intent, state) {
     return [...Array(n)].map((_, i) => ({ label: `${i + 1}`, text: `${i + 1}` })).concat([{ label: "I don't have rice", text: "I don't have rice" }]);
   }
   if (intent === 'fridge_pick' && state?.food?.pendingAdd?.length) return [{ label: 'Yes, add them 🛒', text: 'yes' }, { label: 'No thanks', text: 'no' }];
+  if (intent === 'mobility') return [ASK_WORKOUT_CHIPS[0], { label: '🧘 15 min stretch', text: '15 min stretch' }];
   if (intent === 'equipment') return [{ label: '1 · No equipment', text: '1' }, { label: '2 · Dumbbells', text: '2' }, { label: '3 · Bands', text: '3' }];
   if (intent === 'home_kit') return [...ASK_WORKOUT_CHIPS];
   if (intent === 'settings') return ['Goal', 'Calories', 'Food needs', 'Food style', 'Check-ins', 'Show calories', 'Equipment'].map((l, i) => ({ label: `${i + 1} · ${l}`, text: String(i + 1) }));
@@ -121,6 +123,7 @@ export function suggestionsFor(intent, state) {
       { label: 'Finished, too hard', text: 'done, too hard' },
       ...(state?.active && state.active.equipment !== 'bodyweight' && state.active.equipment !== 'gym' ? [{ label: 'No equipment today', text: 'no weights' }] : []),
       ...(state?.moves?.avoid?.includes('knees') ? [] : [{ label: '🦵 Bad knees', text: 'bad knees' }]),
+      { label: '🧘 Stretch instead', text: '15 min stretch' },
     ];
   }
   if (intent === 'moves') return [...ASK_WORKOUT_CHIPS];
@@ -598,7 +601,11 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     const w = rec.workout;
     const zh = store.getChat(rec.chatKey)?.lang === 'zh';
     const flow = w.kind === 'flow';
-    const mob = (list) => list.map((x) => ({ name: zh ? MOBILITY_ZH[x.name] ?? x.name : x.name, sec: x.sec }));
+    // Warm-up and cool-down moves, timed on the page like holds, with how-to (English steps).
+    const mob = (list) => list.map((x) => {
+      const info = infoFor(x.name);
+      return { name: zh ? MOBILITY_ZH[x.name] ?? x.name : x.name, sec: x.sec, muscles: info?.muscles ?? null, steps: info?.steps ?? [], mistake: info?.mistake ?? null, demo: demoUrl(x.name) };
+    });
     return {
       lang: zh ? 'zh' : 'en',
       kind: flow ? 'flow' : 'strength',

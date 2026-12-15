@@ -293,7 +293,7 @@ function formatWorkout(w, assumedEquipment, url) {
     `🧊 Cool down 3 min: ${cooldownFor(w.focus, w.prefs).map((x) => shortName(x.name).toLowerCase()).join(' · ')}`,
     ...(w.fits ? [`✅ Fits you: ${w.fits}`] : []),
   ];
-  if (url) lines.push(`👉 How to do each move, with a timer: ${url}`);
+  if (url) lines.push(`👉 Timer for the warm-up, each move and the cool-down: ${url}`);
   if (assumedEquipment) lines.push('(I assumed no equipment. Say "dumbbells", "bands" or "gym" to switch.)');
   lines.push('Reply DONE when you finish. Add "too easy" or "too hard" and I\'ll adjust.');
   return lines.join('\n');
@@ -319,6 +319,7 @@ const HELP =
   'Tell me how much time you have, where you are, and what you want to train. For example: ' +
   '"I have 30 minutes at home and want to work my legs". ' +
   'For food, text MEALS for today\'s meals, or tell me what you have, like "I have chicken, rice and spinach". ' +
+  'STRETCH or "20 min yoga" for a stretch day, WARM UP or COOL DOWN anytime. ' +
   'Reply DONE to log a workout, STATS for your streak, EQUIPMENT for what you have at home, SETTINGS to change your choices, STOP to opt out.';
 
 const FOOD_HINT = '\n\n🍳 Hungry? Text MEALS, or tell me what is in your fridge.';
@@ -357,7 +358,8 @@ const DIET_Q =
 const WELCOME =
   "Hi! I'm your Iron Women coach 💪\n" +
   'How much time do you have today, and where will you train?\n' +
-  'For example: "20 min at home, no equipment", "30 min, small dumbbells" or "45 min at the gym"';
+  'For example: "20 min at home, no equipment", "30 min, small dumbbells" or "45 min at the gym"\n' +
+  'Want an easy day? Text STRETCH for yoga & stretching 🧘';
 
 const ZH_NUM = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7 };
 
@@ -636,7 +638,7 @@ export function morningMessage(state, { now = new Date(), tz = 'America/Los_Ange
       ? `💪 ${plural(left, 'workout')} left this week. Got time today? Reply like "30 min at home".`
       : `✅ You hit ${days}/${days} workouts this week. A walk or rest is perfect today.`);
   } else {
-    lines.push('💪 Got time to move today? Reply like "30 min at home".');
+    lines.push('💪 Got time to move today? Reply like "30 min at home", or STRETCH for an easy day.');
   }
   return lines.join('\n');
 }
@@ -1120,6 +1122,19 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     return out('welcome_back', 'Welcome back 💪 ' + ASK_WORKOUT);
   }
   if (/^(help|\?|menu)$/.test(t)) return out('help', HELP);
+  // WARM UP / COOL DOWN on their own: 3 minutes for today's body part (or full body). Not logged as a workout.
+  const mobCmd = t.replace(/[.!]+$/, '').match(/^(?:(?:a |quick |give me a )?(warm ?ups?|cool ?downs?)(?: please)?|(热身|放松|冷身|拉伸放松))$/);
+  if (mobCmd) {
+    const warm = /warm|热身/.test(mobCmd[0]);
+    const base = state.active?.kind === 'flow' ? null : state.active ?? state.lastWorkout;
+    const focus = base?.focus ?? 'full';
+    const list = (warm ? warmupFor : cooldownFor)(focus, state.moves);
+    const link = warm && state.active?.id && workoutUrl ? `\n👉 Then start today's workout: ${workoutUrl(state.active.id)}` : '';
+    const what = focus === 'full' ? '' : ` for ${FOCUS_LABEL[focus].toLowerCase()}`;
+    return out('mobility', `${warm ? '🔥 3-min warm-up' : '🧊 3-min cool-down'}${what}:\n` +
+      list.map((x, i) => `${i + 1}. ${shortName(x.name)}: ${x.sec} sec${/\(each side\)/.test(x.name) ? ' each side' : ''}${infoFor(x.name) ? ` (${infoFor(x.name).cue})` : ''}`).join('\n') +
+      (warm ? (link || '\nThen text your time and place for today\'s workout.') : '\nBreathe slowly. Want more? Text STRETCH for 15 min of yoga & stretching.'));
+  }
   // EQUIPMENT: what she has at home, and a number to change it.
   if (/^(?:my |home )?(?:equipment|gear|kit)(?: at home)?$|^(?:我的)?器械$/.test(t)) {
     state.menu = 'equipment';
@@ -1427,14 +1442,14 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     const hasNudge = state.reminders?.on && state.reminders?.workout != null ? fmtClock(state.reminders.workout) : null;
     const nudge = hasNudge ? `I'll nudge you at ${hasNudge} like usual.` : `Want a nudge? Text "workout 7am" (or any time) and I'll remind you each day.`;
     const zh = /[一-鿿]/.test(t);
-    if (zh) return out('later', `好的，${later.sleep ? '好好睡一觉 🌙 ' : ''}${later.move ? `明天${later.move === 'run' ? '跑步' : '动一动'}很好。` : '休息也是训练的一部分。'}${hasNudge ? `我会照常在 ${hasNudge} 提醒你。` : '想要提醒的话，发 "workout 7am"（任何时间都行），我每天提醒你。'}`);
+    if (zh) return out('later', `好的，${later.sleep ? '好好睡一觉 🌙 ' : ''}${later.move ? `明天${later.move === 'run' ? '跑步' : '动一动'}很好。` : '休息也是训练的一部分。'}${hasNudge ? `我会照常在 ${hasNudge} 提醒你。` : '想要提醒的话，发 "workout 7am"（任何时间都行），我每天提醒你。'}${later.sleep ? '' : '身体有点僵的话，发 "拉伸" 做15分钟轻松拉伸。'}`);
     const moveLine = later.move ? ` ${later.move === 'run' ? 'A jog' : 'Moving'} tomorrow sounds great. When you're ready, text how long you have, like "30 min run".` : ' Rest is part of training.';
-    return out('later', `${later.sleep ? 'Sleep well 🌙' : 'No problem.'}${moveLine}\n${nudge}`);
+    return out('later', `${later.sleep ? 'Sleep well 🌙' : 'No problem.'}${moveLine}\n${nudge}${later.sleep ? '' : '\nFeeling stiff? Text STRETCH for an easy 15 min.'}`);
   }
 
   if (/\b(skip|skipped|skipping|not today|can'?t today)\b/.test(t)) {
     state.active = null;
-    return out('skip', 'No problem. Rest is part of training. Text me when you want your next workout.');
+    return out('skip', 'No problem. Rest is part of training. Text me when you want your next workout, or STRETCH for an easy 15 min.');
   }
 
   if (/\b(stats|streak|progress)\b|^how am i doing|^how('?s| is) my (week|progress)/.test(t)) {

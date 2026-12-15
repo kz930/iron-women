@@ -110,3 +110,18 @@ test('workout page has the warm-up and cool-down; a yoga page has neither and no
   assert.ok(flow.exercises.every((e) => e.holdSec > 0));
   assert.equal((await app.brain({ text: '20 min yoga', session: 'mob3' })).body.suggestions[0].label, 'I finished it 🧘');
 });
+
+test('web buttons offer a stretch: after hello and under a workout', async () => {
+  const { app } = setup();
+  const labels = async (text, session) => (await app.brain({ text, session })).body.suggestions.map((s) => s.label);
+  assert.ok((await labels('hi', 'st1')).includes('🧘 15 min stretch'));
+  assert.ok((await labels('30 min legs', 'st2')).includes('🧘 Stretch instead'));
+});
+
+test('warm-up and cool-down moves on the page come with how-to for the timer', async () => {
+  const { app } = setup();
+  const r = await app.brain({ text: '30 min upper body', session: 'how' });
+  const page = app.workoutView(r.body.replies[0].match(/\/w\/([\w-]+)/)[1]);
+  assert.ok(page.warmup.every((x) => x.sec > 0 && x.steps.length === 3 && x.demo));
+  assert.ok(page.cooldown.every((x) => x.steps.length === 3));
+});

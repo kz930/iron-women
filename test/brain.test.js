@@ -448,3 +448,26 @@ test('yoga & stretch for bad knees or wrists leaves out poses that press on them
   const wrists = buildFlow({ minutes: 30, prefs: { avoid: ['wrists'] } }).exercises.map((e) => e.name).join();
   assert.doesNotMatch(wrists, /Downward dog|Cat-cow|Thread the needle/);
 });
+
+test('WARM UP and COOL DOWN on their own: for today\'s body part, not logged', () => {
+  const say = chat();
+  const w = say('warm up');
+  assert.equal(w.intent, 'mobility');
+  assert.match(w.replies[0], /🔥 3-min warm-up:\n1\. March in place: 45 sec/);
+  say('30 min legs');
+  assert.match(say('warm up').replies[0], /warm-up for legs & glutes[\s\S]*Leg swings: 40 sec each side/);
+  const c = say('cool down');
+  assert.match(c.replies[0], /cool-down for legs & glutes[\s\S]*Child's pose: 45 sec[\s\S]*Text STRETCH/);
+  assert.equal(c.state.total, 0);
+  assert.ok(c.state.active, 'the open workout stays open');
+  assert.equal(say('热身').intent, 'mobility');
+  assert.equal(say('cool down').state.active.kind, undefined); // cool down is not a yoga session
+});
+
+test('people learn about stretching: welcome, rest days, tired, help', () => {
+  const say = chat();
+  assert.match(say('hi').replies[0], /Text STRETCH for yoga & stretching/);
+  assert.match(say('skip').replies[0], /STRETCH for an easy 15 min/);
+  assert.match(say('I feel tired').replies[0], /Feeling stiff\? Text STRETCH/);
+  assert.match(say('help').replies[0], /STRETCH or "20 min yoga"/);
+});

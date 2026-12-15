@@ -133,4 +133,4 @@ export function buildFlow({ minutes = 15, prefs = null } = {}) {
 }
 
 // "20 min yoga", "stretch", "拉伸", "瑜伽": a yoga & stretch session.
-export const FLOW_WORDS = /\b(?:yoga|stretch|stretches|stretching|mobility|flexibility|cool ?down)\b|瑜伽|拉伸|伸展/;
+export const FLOW_WORDS = /\b(?:yoga|stretch|stretches|stretching|mobility|flexibility)\b|瑜伽|拉伸|伸展/;

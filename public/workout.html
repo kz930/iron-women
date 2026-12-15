@@ -244,6 +244,7 @@ const TEXT = {
     skip: 'Skip move', start: '▶ Start', complete: 'Workout complete!', feel: 'How did it feel?',
     easy: '😌 Too easy', right: '💪 Just right', hard: '🥵 Too hard',
     empty: 'This workout link is not valid or has expired.<br>Text the coach for a new one.',
+    kickerWarm: (m, M) => `Warm-up ${m} of ${M}`, kickerCool: (m, M) => `Cool-down ${m} of ${M}`, skipWarm: 'Skip warm-up', skipCool: 'Skip cool-down',
     secs: (n) => `${n} seconds`, eachSide: (a) => `${a} each side`, times: (n) => `${n} times`, rounds: (sets, amt) => `${sets} rounds × ${amt}`,
     level: (n) => `Level ${n}/5`,
     howCircuit: (r) => `<b>How it works:</b> a circuit. Do one round of each move in a row, then start again from the top. The voice coach counts for you, and you rest ${r} seconds between moves.`,
@@ -267,6 +268,7 @@ const TEXT = {
     skip: '跳过这个动作', start: '▶ 开始', complete: '训练完成！', feel: '感觉怎么样？',
     easy: '😌 太轻松', right: '💪 刚刚好', hard: '🥵 太难了',
     empty: '这个训练链接无效或已过期。<br>给教练发消息获取新的链接。',
+    kickerWarm: (m, M) => `热身 第${m}/${M}个`, kickerCool: (m, M) => `放松 第${m}/${M}个`, skipWarm: '跳过热身', skipCool: '跳过放松',
     secs: (n) => `${n}秒`, eachSide: (a) => `每边${a}`, times: (n) => `${n}次`, rounds: (sets, amt) => `${sets}组 × ${amt}`,
     level: (n) => `难度 ${n}/5`,
     howCircuit: (r) => `<b>怎么练：</b>循环训练。每个动作做一组，按顺序做完，再从第一个开始。语音会帮你数数，动作之间休息${r}秒。`,
@@ -310,13 +312,28 @@ function paintVoice() { $('soundBtn').textContent = voiceOn ? '🔊' : '🔇'; $
 $('soundBtn').onclick = () => { voiceOn = !voiceOn; localStorage.setItem('iw-voice', voiceOn ? 'on' : 'off'); paintVoice(); if (!voiceOn) speechSynthesis?.cancel(); };
 
 // ---------- Order of rounds: one move at a time, or a circuit (one round of each move, then repeat)
+// Warm-up first and cool-down last, one hold each; today's moves in between.
 function buildQueue() {
   const q = [];
-  const maxSets = Math.max(...data.exercises.map((e) => e.sets));
-  if (data.circuit) for (let s = 0; s < maxSets; s++) data.exercises.forEach((e, i) => s < e.sets && q.push({ i, s }));
-  else data.exercises.forEach((e, i) => { for (let s = 0; s < e.sets; s++) q.push({ i, s }); });
+  const part = (sec) => data.exercises.map((e, i) => [e, i]).filter(([e]) => e.section === sec);
+  part('warm').forEach(([, i]) => q.push({ i, s: 0 }));
+  const main = part('main');
+  const maxSets = Math.max(...main.map(([e]) => e.sets));
+  if (data.circuit) for (let s = 0; s < maxSets; s++) main.forEach(([e, i]) => s < e.sets && q.push({ i, s }));
+  else main.forEach(([e, i]) => { for (let s = 0; s < e.sets; s++) q.push({ i, s }); });
+  part('cool').forEach(([, i]) => q.push({ i, s: 0 }));
   return q;
 }
+// The page's list of moves: warm-up and cool-down holds around today's moves.
+function withWarmCool(d) {
+  const mob = (list, section) => (list ?? []).map((x) => ({ ...x, dose: `1 × ${x.sec}s`, sets: 1, holdSec: x.sec, eachSide: /each side|每边/.test(x.name), section }));
+  d.moves = d.exercises;
+  d.exercises = [...mob(d.warmup, 'warm'), ...d.moves.map((e) => ({ ...e, section: 'main' })), ...mob(d.cooldown, 'cool')];
+  return d;
+}
+const sectionOf = (i) => data.exercises[i].section;
+const countIn = (sec) => data.exercises.filter((e) => e.section === sec).length;
+const placeIn = (i) => data.exercises.slice(0, i + 1).filter((e) => e.section === data.exercises[i].section).length;
 const save = () => localStorage.setItem(storeKey, String(pos));
 
 // ---------- Screen 1: overview
@@ -326,7 +343,7 @@ function renderOverview() {
   [data.goal && '🎯 ' + data.goal, data.equipment, data.level && T.level(data.level), ...(data.fits ?? []).map((f) => '✅ ' + f)].filter(Boolean)
     .forEach((t) => { const c = document.createElement('span'); c.className = 'chip'; c.textContent = t; $('chips').appendChild(c); });
   $('plan').innerHTML = '';
-  data.exercises.forEach((e, i) => {
+  data.moves.forEach((e, i) => {
     const row = document.createElement('div');
     row.className = 'plan-row';
     row.innerHTML = `<div class="badge">${i + 1}</div><div><div class="name"></div><div class="dose"></div></div>`;
@@ -355,7 +372,10 @@ function renderPlayer() {
   const { i, s } = queue[pos];
   const e = data.exercises[i];
   $('segments').innerHTML = queue.map((_, k) => `<span class="${k < pos ? 'done' : k === pos ? 'now' : ''}"></span>`).join('');
-  $('kicker').textContent = T.kicker(i + 1, data.exercises.length, s + 1, e.sets);
+  const sec = sectionOf(i);
+  $('kicker').textContent = sec === 'warm' ? T.kickerWarm(placeIn(i), countIn('warm')) : sec === 'cool' ? T.kickerCool(placeIn(i), countIn('cool'))
+    : T.kicker(placeIn(i), countIn('main'), s + 1, e.sets);
+  $('skipMoveBtn').textContent = sec === 'warm' ? T.skipWarm : sec === 'cool' ? T.skipCool : T.skip;
   $('moveName').textContent = e.name;
   $('moveMuscles').textContent = e.muscles ? T.works + e.muscles : '';
   $('targetBig').textContent = e.holdSec || timesOf(e);
@@ -451,13 +471,17 @@ function completeRound() {
   $('timerNext').innerHTML = `${T.next}<b>${esc(e.name)}</b><br>${T.roundOf(n.s + 1, e.sets)} · ${esc(amountText(e))}`;
   say(T.sayRest(e.name, amountText(e)));
   // After resting: the same move continues by itself; a new move shows its how-to first.
-  run('rest', data.restSec, () => (n.s > 0 && !data.circuit ? startMove() : renderPlayer()));
+  // Warm-up and cool-down flow on by themselves with a short pause.
+  const easy = sectionOf(n.i) !== 'main' || sectionOf(queue[pos - 1].i) !== 'main';
+  run('rest', easy ? 5 : data.restSec, () => (sectionOf(n.i) !== 'main' || (n.s > 0 && !data.circuit) ? startMove() : renderPlayer()));
 }
 
 $('actionBtn').onclick = startMove;
 $('skipMoveBtn').onclick = () => {
   const i = queue[pos].i;
-  if (data.circuit) pos += 1;
+  const sec = sectionOf(i);
+  if (sec !== 'main') while (pos < queue.length && sectionOf(queue[pos].i) === sec) pos += 1; // skip the whole warm-up or cool-down
+  else if (data.circuit) pos += 1;
   else while (pos < queue.length && queue[pos].i === i) pos += 1; // skip every round of this move
   save();
   pos >= queue.length ? renderFinish() : renderPlayer();
@@ -468,7 +492,7 @@ $('backBtn').onclick = () => { clearInterval(tick); speechSynthesis?.cancel(); r
 // ---------- Screen 4: finish
 function renderFinish() {
   clearInterval(tick);
-  $('finishSummary').textContent = T.summary(data.exercises.length);
+  $('finishSummary').textContent = T.summary(data.moves.length);
   if (data.status === 'done') showResult(T.logged);
   show('finish');
 }
@@ -487,7 +511,7 @@ document.querySelectorAll('#feel button').forEach((b) => b.onclick = async () =>
 fetch(`/api/w/${encodeURIComponent(id)}`)
   .then((r) => r.ok ? r.json() : Promise.reject())
   .then((d) => {
-    data = d; useLang(d.lang === 'zh' ? 'zh' : 'en'); if (!d.sample) langButton('w', d.lang); queue = buildQueue();
+    data = withWarmCool(d); useLang(d.lang === 'zh' ? 'zh' : 'en'); if (!d.sample) langButton('w', d.lang); queue = buildQueue();
     pos = Math.min(Number(localStorage.getItem(storeKey) || 0), queue.length);
     // Coming back mid-workout (e.g. after a demo video): go straight back to the move you were on.
     if (data.status === 'done') renderFinish();

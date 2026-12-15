@@ -61,7 +61,7 @@ test('texting flow: hint on the first workouts, swap the open workout, remember 
   const first = say('30 min at home');
   assert.equal(first.intent, 'plan');
   assert.match(first.text, /Say "no burpees" or "bad knees"/);
-  assert.equal(suggestionsFor('plan', say.state()).at(-1).text, 'bad knees');
+  assert.ok(suggestionsFor('plan', say.state()).some((c) => c.text === 'bad knees'));
 
   const swapped = say('bad knees');
   assert.equal(swapped.intent, 'plan');
