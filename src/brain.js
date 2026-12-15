@@ -169,6 +169,9 @@ export function parsePlace(text) {
   return { noKit: NO_KIT.test(t), place: AWAY.test(t) ? 'away' : HOME.test(t) ? 'home' : null };
 }
 const KIT_LABEL = { dumbbells: 'dumbbells', bands: 'bands' };
+const KIT_WORD = /dumb+ ?bells?|\bweights?\b|kettlebells?|\bbands?\b|equipment|哑铃|壶铃|弹力带|阻力带|器械/;
+const KIT_GONE = /\b(?:anymore|any more|no longer|gone|gave (?:away|them|it)|give (?:away|them)|sold|lost|got rid|get rid|threw|throw|left (?:my|them|it|the)|broke|broken|returned|moved out)\b|(?:don'?t|do not|doesn'?t) have (?:my |any |the )?(?:dumb|weight|band|kettle|equipment)|没有?(?:哑铃|壶铃|弹力带|器械)了|(?:哑铃|壶铃|弹力带|器械)(?:没了|不要了|卖了|送人了?|丢了|扔了|坏了|不见了)|不再有|已经没有|卖了|送人|丢了|扔了/;
+const KIT_TODAY = /\btoday\b|\btonight\b|this (?:week|time|morning|evening)|\bright now\b|hotel|trip|travel|今天|今晚|这次|这周|出差|酒店/;
 
 export function parseRequest(text) {
   const t = wordsToDigits(text.toLowerCase());
@@ -279,7 +282,7 @@ const HELP =
   'Tell me how much time you have, where you are, and what you want to train. For example: ' +
   '"I have 30 minutes at home and want to work my legs". ' +
   'For food, text MEALS for today\'s meals, or tell me what you have, like "I have chicken, rice and spinach". ' +
-  'Reply DONE to log a workout, STATS for your streak, SETTINGS to change your choices, STOP to opt out.';
+  'Reply DONE to log a workout, STATS for your streak, EQUIPMENT for what you have at home, SETTINGS to change your choices, STOP to opt out.';
 
 const FOOD_HINT = '\n\n🍳 Hungry? Text MEALS, or tell me what is in your fridge.';
 
@@ -620,9 +623,9 @@ function settingsMessage(state, tz) {
     `4️⃣ Food style: ${f.styleWish ?? (f.styles === undefined ? 'not set' : describeStyles(f.styles))}`,
     `5️⃣ Daily check-ins: ${r?.on ? `☀️ ${r.morning != null ? fmtClock(r.morning) : 'off'} · 💪 ${r.workout != null ? fmtClock(r.workout) : 'off'} · 🌙 ${r.evening != null ? fmtClock(r.evening) : 'off'} (${zone})` : 'off'}`,
     `6️⃣ Show calories: ${p.hideNumbers ? 'off' : 'on'}`,
+    `7️⃣ Equipment at home: ${state.homeKit ? KIT_LABEL[state.homeKit] : 'none'}`,
     `🌐 Language: ${state.lang === 'zh' ? 'Chinese (text English to switch)' : 'English (text 中文 for Chinese)'}`,
     `🏃 Moves: ${describeMovePrefs(state.moves) || 'no preferences yet'} (say "no lunges", "bad knees", "I love squats" or CLEAR MOVES)`,
-    `🏠 At home: ${state.homeKit ? `${KIT_LABEL[state.homeKit]} (say "I don't have ${KIT_LABEL[state.homeKit]} anymore" to change)` : 'no equipment (say "I have dumbbells" or "I have bands")'}`,
     'DELETE MY DATA erases your height, weight and age. STOP turns everything off.',
   ].join('\n');
 }
@@ -990,7 +993,17 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
   if (t === '[photo]') return out('photo', '📷 I can\'t see photos yet, sorry! Tell me in words instead, like:\n"I had a chicken salad for lunch"\n"I have eggs, rice and spinach"\n"30 min at home"');
 
   // Right after SETTINGS, a number picks what to change.
-  const fromMenu = state.menu === 'settings' && /^\s*[1-6]\s*$/.test(t) ? Number(t) : null;
+  // Right after EQUIPMENT, a number sets what she has at home.
+  const kitPick = state.menu === 'equipment' && /^\s*[1-3]\s*$/.test(t) ? Number(t) : null;
+  if (kitPick) {
+    delete state.menu;
+    const kit = { 1: null, 2: 'dumbbells', 3: 'bands' }[kitPick];
+    if (kit) state.homeKit = kit; else delete state.homeKit;
+    return out('home_kit', kit
+      ? `Got it: ${KIT_LABEL[kit]} at home 🏠 Workouts at home will use them. On a day without them, reply NO WEIGHTS.`
+      : 'Got it: no equipment at home. Workouts at home are bodyweight. Text EQUIPMENT anytime to change it.');
+  }
+  const fromMenu = state.menu === 'settings' && /^\s*[1-7]\s*$/.test(t) ? Number(t) : null;
   delete state.menu;
   if (fromMenu) {
     const p = state.profile ?? {};
@@ -1007,6 +1020,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       2: p.body ? (wantsPace(state) ? 'pace' : 'calories update') : 'calories',
       4: 'food style',
       6: p.hideNumbers ? 'show calories' : 'hide calories',
+      7: 'equipment',
     }[fromMenu];
   }
 
@@ -1021,6 +1035,29 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     else return out('ignored_optout');
   }
   if (!raw) return out('empty', HELP);
+
+  // "No dumbbells anymore", "I sold my weights", "我没有哑铃了": forget the home kit. "Today", a trip or minutes: just this time.
+  if (KIT_GONE.test(t) && KIT_WORD.test(t) && !KIT_TODAY.test(t) && parseRequest(raw).minutes == null) {
+    const had = KIT_LABEL[state.homeKit] ?? 'equipment';
+    delete state.homeKit;
+    if (state.pending?.homeKit) state.pending = null;
+    return out('home_kit', `Got it, no more ${had} at home. Workouts at home are no equipment now. Text EQUIPMENT anytime to change it.`);
+  }
+  // "No weights", "no dumbbells today", "今天没有哑铃": no equipment this time only. Right after a workout, swap it.
+  if ((/^(?:bodyweight(?: only)?|徒手)[.!]?$/.test(t) || (KIT_WORD.test(t) && NO_KIT.test(t))) && parseRequest(raw).minutes == null) {
+    const a = state.active;
+    if (a && a.equipment !== 'bodyweight') {
+      const workout = buildWorkout({ minutes: a.minutes, equipment: 'bodyweight', focus: a.focus, level: a.level, seed: state.total, goal: a.goal, prefs: state.moves });
+      if (workoutId) workout.id = workoutId;
+      workout.restSec = (GOALS[workout.goal] ?? GOALS.health).restSec;
+      state.active = workout;
+      state.lastWorkout = { minutes: workout.minutes, equipment: workout.equipment, focus: workout.focus };
+      const keep = state.homeKit ? ` I still remember your ${KIT_LABEL[state.homeKit]} for next time.` : '';
+      return out('plan', `No problem, here it is with no equipment.${keep}\n\n` + formatWorkout(workout, false, workoutId && workoutUrl ? workoutUrl(workoutId) : null));
+    }
+    state.pending = { equipment: 'bodyweight', focus: parseRequest(raw).focus };
+    return out('ask_minutes', 'OK, no equipment this time. How many minutes do you have? (10 to 90)');
+  }
 
   const req = parseRequest(raw);
   // "20 min at home, no jumping, bad knees": remember the limits before any workout is built, even mid-setup.
@@ -1046,6 +1083,11 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     return out('welcome_back', 'Welcome back 💪 ' + ASK_WORKOUT);
   }
   if (/^(help|\?|menu)$/.test(t)) return out('help', HELP);
+  // EQUIPMENT: what she has at home, and a number to change it.
+  if (/^(?:my |home )?(?:equipment|gear|kit)(?: at home)?$|^(?:我的)?器械$/.test(t)) {
+    state.menu = 'equipment';
+    return out('equipment', `🏠 At home you have: ${state.homeKit ? KIT_LABEL[state.homeKit] : 'no equipment'}.\nReply a number to change it:\n1️⃣ No equipment\n2️⃣ Dumbbells (or a kettlebell)\n3️⃣ Resistance bands\nOn a day without them, reply NO WEIGHTS.`);
+  }
   if (/^(settings?|preferences?|my (settings|preferences|profile|choices)|change (my )?(settings|preferences))$/.test(t)) return out('settings', settingsMessage(state, tz));
   if (/^(goal|goals|my goal|change goal|profile)$/.test(t)) {
     state.onboarding = 'goal';
@@ -1351,24 +1393,6 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
 
   if (/\b(stats|streak|progress)\b|^how am i doing|^how('?s| is) my (week|progress)/.test(t)) {
     return out('stats', `Streak: ${plural(state.streak, 'day')} 🔥 · Workouts: ${state.total}${weekLine(state, today)} · Level ${state.level}/5\nText DASHBOARD for your charts: today, week, month and trend.`);
-  }
-
-  // "I don't have dumbbells anymore": forget the home kit.
-  if (state.homeKit && /\b(?:don'?t|do not) have (?:my |any )?(?:dumbbells|weights|bands|equipment)(?: anymore| any more)?\b|\bno longer have\b|\bsold my\b|\bforget my (?:dumbbells|weights|bands|equipment)\b|不再有|已经没有(?:哑铃|器械|弹力带)/.test(t)) {
-    const had = KIT_LABEL[state.homeKit];
-    delete state.homeKit;
-    return out('home_kit', `Got it, no more ${had} at home. Workouts at home are no equipment now. Say "I have dumbbells" anytime to change it.`);
-  }
-  // "NO WEIGHTS" right after a workout: the same workout without equipment, this time only.
-  if (/^(?:no weights|no dumbbells|no bands|no equipment(?: today)?|without (?:weights|equipment)|bodyweight(?: only)?|没(?:有)?(?:器械|哑铃)|徒手)[.!]?$/.test(t) && state.active && state.active.equipment !== 'bodyweight') {
-    const a = state.active;
-    const workout = buildWorkout({ minutes: a.minutes, equipment: 'bodyweight', focus: a.focus, level: a.level, seed: state.total, goal: a.goal, prefs: state.moves });
-    if (workoutId) workout.id = workoutId;
-    workout.restSec = (GOALS[workout.goal] ?? GOALS.health).restSec;
-    state.active = workout;
-    state.lastWorkout = { minutes: workout.minutes, equipment: workout.equipment, focus: workout.focus };
-    const keep = state.homeKit ? ` I still remember your ${KIT_LABEL[state.homeKit]} for next time.` : '';
-    return out('plan', `No problem, here it is with no equipment.${keep}\n\n` + formatWorkout(workout, false, workoutId && workoutUrl ? workoutUrl(workoutId) : null));
   }
 
   if (/^(too easy|too hard|easier|harder)$/.test(t)) {

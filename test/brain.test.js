@@ -317,8 +317,44 @@ test('equipment words: "no weights" is not dumbbells, and Chinese words are unde
   assert.equal(parseRequest('20分钟 酒店 徒手').equipment, 'bodyweight');
 });
 
-test('settings show what she has at home', () => {
+test('settings show what she has at home, and 7 changes it', () => {
   const say = chat();
   say('20 min with bands');
-  assert.match(say('settings').replies[0], /🏠 At home: bands/);
+  assert.match(say('settings').replies[0], /7️⃣ Equipment at home: bands/);
+  assert.equal(say('7').intent, 'equipment');
+  assert.equal(say('2').state.homeKit, 'dumbbells');
+});
+
+test('EQUIPMENT command: see and set what she has at home', () => {
+  const say = chat();
+  const menu = say('equipment');
+  assert.match(menu.replies[0], /At home you have: no equipment[\s\S]*2️⃣ Dumbbells/);
+  assert.equal(say('2').state.homeKit, 'dumbbells');
+  assert.match(say('20 min at home').replies[0], /\(dumbbells[\s\S]*Using your dumbbells/);
+  say('器械');
+  const none = say('1');
+  assert.equal(none.state.homeKit, undefined);
+  assert.match(say('20 min at home').replies[0], /\(no equipment/);
+  assert.equal(say('3').intent !== 'home_kit', true); // a number later is not an equipment pick
+});
+
+test('equipment gone for good vs. just today', () => {
+  for (const t of ['no dumbbells anymore', 'I gave away my dumbbells', 'my dumbbells are gone', 'I lost my dumbbells',
+    'no longer have weights', '我没有哑铃了', '家里没有哑铃了', '哑铃不要了']) {
+    const say = chat(); say('20 min with dumbbells'); say('done');
+    const r = say(t);
+    assert.equal(r.intent, 'home_kit', t);
+    assert.equal(r.state.homeKit, undefined, t);
+  }
+  for (const t of ['no dumbbells today', 'I have no dumbbells at the hotel', '今天没有哑铃', '20 min, no weights', 'I lost 2 kg this week']) {
+    const say = chat(); say('20 min with dumbbells'); say('done');
+    const r = say(t);
+    assert.equal(r.state.homeKit, 'dumbbells', t);
+    assert.notEqual(r.intent, 'diet', t);
+    assert.notEqual(r.intent, 'fridge', t);
+  }
+  const say = chat(); say('20 min with dumbbells'); say('done');
+  const ask = say('no dumbbells today');
+  assert.equal(ask.intent, 'ask_minutes');
+  assert.match(say('20').replies[0], /\(no equipment/);
 });

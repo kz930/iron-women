@@ -92,7 +92,9 @@ export function suggestionsFor(intent, state) {
     return [...Array(n)].map((_, i) => ({ label: `${i + 1}`, text: `${i + 1}` })).concat([{ label: "I don't have rice", text: "I don't have rice" }]);
   }
   if (intent === 'fridge_pick' && state?.food?.pendingAdd?.length) return [{ label: 'Yes, add them 🛒', text: 'yes' }, { label: 'No thanks', text: 'no' }];
-  if (intent === 'settings') return ['Goal', 'Calories', 'Food needs', 'Food style', 'Check-ins', 'Show calories'].map((l, i) => ({ label: `${i + 1} · ${l}`, text: String(i + 1) }));
+  if (intent === 'equipment') return [{ label: '1 · No equipment', text: '1' }, { label: '2 · Dumbbells', text: '2' }, { label: '3 · Bands', text: '3' }];
+  if (intent === 'home_kit') return [...ASK_WORKOUT_CHIPS];
+  if (intent === 'settings') return ['Goal', 'Calories', 'Food needs', 'Food style', 'Check-ins', 'Show calories', 'Equipment'].map((l, i) => ({ label: `${i + 1} · ${l}`, text: String(i + 1) }));
   if (intent === 'food_style') return [{ label: "Today's meals", text: 'meals' }, { label: 'Grocery list 🛒', text: 'grocery list' }];
   if (intent === 'onboard_reminders' || (intent === 'onboard_retry' && state?.onboarding === 'reminders')) {
     return [{ label: '1 · Yes please', text: '1' }, { label: '2 · No thanks', text: '2' }];
