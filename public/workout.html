@@ -116,10 +116,11 @@
     <div class="chips" id="chips"></div>
   </header>
   <div class="body">
+    <div class="note" id="warmNote"></div>
     <div class="section-title" data-t="todayMoves">Today's moves</div>
     <div class="plan" id="plan"></div>
     <div class="note" id="howNote"></div>
-    <div class="note" data-t="warmup"><b>Warm up first (3 min):</b> march in place, arm circles and a few easy squats.</div>
+    <div class="note" id="coolNote"></div>
     <p class="foot" data-t="foot">A fitness guide, not medical advice. Stop if anything hurts.</p>
   </div>
   <div class="dock"><div class="dock-inner"><button class="btn btn-brand" id="startBtn">Start workout</button></div></div>
@@ -237,12 +238,13 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;
 // ---------- Words: English, or Chinese for people who text the coach in Chinese.
 const TEXT = {
   en: {
-    todayMoves: "Today's moves", warmup: '<b>Warm up first (3 min):</b> march in place, arm circles and a few easy squats.',
+    todayMoves: "Today's moves", warmTitle: '🔥 Warm up first (3 min)', coolTitle: '🧊 Cool down after (3 min)',
+    howFlow: (r) => `<b>How it works:</b> hold each pose and keep breathing. The timer counts for you, with ${r} seconds to move into the next pose. Poses marked "each side": do one side, then the other.`,
     foot: 'A fitness guide, not medical advice. Stop if anything hurts.', howTo: 'How to do it', demo: '▶ Watch a demo video',
     skip: 'Skip move', start: '▶ Start', complete: 'Workout complete!', feel: 'How did it feel?',
     easy: '😌 Too easy', right: '💪 Just right', hard: '🥵 Too hard',
     empty: 'This workout link is not valid or has expired.<br>Text the coach for a new one.',
-    secs: (n) => `${n} seconds`, times: (n) => `${n} times`, rounds: (sets, amt) => `${sets} rounds × ${amt}`,
+    secs: (n) => `${n} seconds`, eachSide: (a) => `${a} each side`, times: (n) => `${n} times`, rounds: (sets, amt) => `${sets} rounds × ${amt}`,
     level: (n) => `Level ${n}/5`,
     howCircuit: (r) => `<b>How it works:</b> a circuit. Do one round of each move in a row, then start again from the top. The voice coach counts for you, and you rest ${r} seconds between moves.`,
     howSets: (r) => `<b>How it works:</b> press start and follow along. The voice coach counts each time for you, then you rest ${r} seconds before the next round.`,
@@ -259,12 +261,13 @@ const TEXT = {
     voice: 'en-US',
   },
   zh: {
-    todayMoves: '今天的动作', warmup: '<b>先热身（3分钟）：</b>原地踏步、手臂绕圈，再做几个轻松的深蹲。',
+    todayMoves: '今天的动作', warmTitle: '🔥 先热身（3分钟）', coolTitle: '🧊 练完放松（3分钟）',
+    howFlow: (r) => `<b>怎么练：</b>每个姿势保持住，持续呼吸。计时器帮你数，姿势之间有${r}秒换动作。标着"每边"的姿势，先做一边再做另一边。`,
     foot: '这是健身指导，不是医疗建议。哪里痛就停下来。', howTo: '动作要领', demo: '▶ 看示范视频',
     skip: '跳过这个动作', start: '▶ 开始', complete: '训练完成！', feel: '感觉怎么样？',
     easy: '😌 太轻松', right: '💪 刚刚好', hard: '🥵 太难了',
     empty: '这个训练链接无效或已过期。<br>给教练发消息获取新的链接。',
-    secs: (n) => `${n}秒`, times: (n) => `${n}次`, rounds: (sets, amt) => `${sets}组 × ${amt}`,
+    secs: (n) => `${n}秒`, eachSide: (a) => `每边${a}`, times: (n) => `${n}次`, rounds: (sets, amt) => `${sets}组 × ${amt}`,
     level: (n) => `难度 ${n}/5`,
     howCircuit: (r) => `<b>怎么练：</b>循环训练。每个动作做一组，按顺序做完，再从第一个开始。语音会帮你数数，动作之间休息${r}秒。`,
     howSets: (r) => `<b>怎么练：</b>点开始，跟着做就行。语音会帮你数每一次，每组之后休息${r}秒。`,
@@ -292,7 +295,7 @@ function useLang(lang) {
 let data, queue = [], pos = 0;
 const timesOf = (e) => Number(String(e.dose).split('× ')[1]);       // "3 × 12" -> 12
 const amountText = (e) => e.holdSec ? T.secs(e.holdSec) : T.times(timesOf(e));
-const roundsText = (e) => T.rounds(e.sets, amountText(e));
+const roundsText = (e) => data?.kind === 'flow' ? (e.eachSide ? T.eachSide(amountText(e)) : amountText(e)) : T.rounds(e.sets, amountText(e));
 
 // ---------- Voice coach (like Keep's counting voice). Starts after the first tap, as browsers require.
 let voiceOn = localStorage.getItem('iw-voice') !== 'off';
@@ -320,7 +323,7 @@ const save = () => localStorage.setItem(storeKey, String(pos));
 function renderOverview() {
   $('title').textContent = data.title;
   $('chips').innerHTML = '';
-  [data.goal && '🎯 ' + data.goal, data.equipment, T.level(data.level), ...(data.fits ?? []).map((f) => '✅ ' + f)].filter(Boolean)
+  [data.goal && '🎯 ' + data.goal, data.equipment, data.level && T.level(data.level), ...(data.fits ?? []).map((f) => '✅ ' + f)].filter(Boolean)
     .forEach((t) => { const c = document.createElement('span'); c.className = 'chip'; c.textContent = t; $('chips').appendChild(c); });
   $('plan').innerHTML = '';
   data.exercises.forEach((e, i) => {
@@ -331,7 +334,15 @@ function renderOverview() {
     row.querySelector('.dose').textContent = roundsText(e);
     $('plan').appendChild(row);
   });
-  $('howNote').innerHTML = data.circuit ? T.howCircuit(data.restSec) : T.howSets(data.restSec);
+  $('howNote').innerHTML = data.kind === 'flow' ? T.howFlow(data.restSec) : data.circuit ? T.howCircuit(data.restSec) : T.howSets(data.restSec);
+  // Warm-up before and cool-down after, matched to today's body part.
+  const mobList = (el, title, list) => {
+    el.classList.toggle('hidden', !list?.length);
+    el.innerHTML = list?.length ? `<b>${title}</b><br>` : '';
+    (list ?? []).forEach((x) => { const line = document.createElement('div'); line.textContent = `• ${x.name} · ${T.secs(x.sec)}`; el.appendChild(line); });
+  };
+  mobList($('warmNote'), T.warmTitle, data.warmup);
+  mobList($('coolNote'), T.coolTitle, data.cooldown);
   $('startBtn').textContent = pos > 0 && pos < queue.length ? T.cont : T.startW;
   show('overview');
 }

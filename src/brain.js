@@ -1,6 +1,7 @@
 import { fixTypos } from './typos.js';
 import { parseMovePrefs, mergeMovePrefs, avoids, likes, hasMovePrefs, describeMovePrefs, MOVE_HINT } from './movePrefs.js';
 import { infoFor } from './exercises.js';
+import { warmupFor, cooldownFor, buildFlow, FLOW_WORDS } from './mobility.js';
 import {
   parsePantry, parseDiet, describeAvoid, unusedAvoids, recipesFromPantry, formatRecipe,
   mealPlan, mealAlternatives, mealReroll, formatMealPlan, recipeById, groceryList, groceryData, plansForDays, MEALS, parseStyles, describeStyles, parseOtherStyle, labelOf,
@@ -279,19 +280,38 @@ export function humanDose(dose) {
   return m ? `${m[1]} rounds × ${m[2]} ${m[3] ? 'sec' : 'times'}` : dose;
 }
 
+const shortName = (n) => n.replace(/\s*\(each side\)$/, '');
 function formatWorkout(w, assumedEquipment, url) {
+  if (w.kind === 'flow') return formatFlow(w, url);
   const lines = [
     `🏋️‍♀️ ${w.minutes}-min ${FOCUS_LABEL[w.focus]} workout (${EQUIPMENT_LABEL[w.equipment]}, level ${w.level})`,
     ...(w.homeKit ? [`Using your ${KIT_LABEL[w.equipment]} 🏠 No ${KIT_LABEL[w.equipment]} today? Reply NO WEIGHTS and I'll swap.`] : []),
     ...(w.goal ? [`🎯 Goal: ${GOALS[w.goal].label}`] : []),
-    'Warm up 3 min: march in place + arm circles.',
+    `🔥 Warm up 3 min: ${warmupFor(w.focus, w.prefs).map((x) => shortName(x.name).toLowerCase()).join(' · ')}`,
     ...w.exercises.map((e, i) => `${i + 1}. ${e.name}: ${humanDose(e.dose)}${infoFor(e.name) ? ` (${infoFor(e.name).cue})` : ''}`),
     `${(GOALS[w.goal] ?? GOALS.health).rest} Stop if anything hurts.`,
+    `🧊 Cool down 3 min: ${cooldownFor(w.focus, w.prefs).map((x) => shortName(x.name).toLowerCase()).join(' · ')}`,
     ...(w.fits ? [`✅ Fits you: ${w.fits}`] : []),
   ];
   if (url) lines.push(`👉 How to do each move, with a timer: ${url}`);
   if (assumedEquipment) lines.push('(I assumed no equipment. Say "dumbbells", "bands" or "gym" to switch.)');
   lines.push('Reply DONE when you finish. Add "too easy" or "too hard" and I\'ll adjust.');
+  return lines.join('\n');
+}
+
+// Yoga & stretch: each pose with how long to hold it.
+function formatFlow(w, url) {
+  const lines = [
+    `🧘 ${w.minutes}-min Yoga & stretch (no equipment)`,
+    ...w.exercises.map((e, i) => {
+      const sec = Number(e.dose.match(/(\d+)s$/)?.[1]);
+      const side = /\(each side\)/.test(e.name);
+      return `${i + 1}. ${shortName(e.name)}: ${sec} sec${side ? ' each side' : ''}${infoFor(e.name) ? ` (${infoFor(e.name).cue})` : ''}`;
+    }),
+    'Breathe slowly. Ease into each stretch and never push into pain.',
+  ];
+  if (url) lines.push(`👉 Follow along with a timer: ${url}`);
+  lines.push('Reply DONE when you finish.');
   return lines.join('\n');
 }
 
@@ -378,7 +398,7 @@ function levelChangeText(state, from, to, dir) {
     return null;
   }
   const head = to > from ? `Level ${to}/5 next time 💪` : `Level ${to}/5 next time, a bit lighter 👍`;
-  const w = state.active ?? state.lastWorkout;
+  const w = state.active?.kind === 'flow' ? state.lastWorkout : state.active ?? state.lastWorkout;
   if (!w?.minutes) return `${head} ${to > from ? 'A few more times per move and longer holds.' : 'A few fewer times per move and shorter holds.'}`;
   const args = { minutes: w.minutes, equipment: w.equipment ?? 'bodyweight', focus: w.focus ?? 'full', seed: state.total, goal: state.profile?.goal ?? w.goal ?? null, prefs: state.moves };
   const old = buildWorkout({ ...args, level: from }).exercises;
@@ -591,7 +611,7 @@ export function workoutReminderMessage(state, { now = new Date(), tz = 'America/
   return [
     `💪 Workout time!${streak}`,
     'How much time do you have? Reply like "30 min at home" or "20 min, dumbbells, upper body".',
-    ...(phase?.level ? [`${phaseLine(phase)}: an easy 20 min walk or stretch counts today.`] : []),
+    ...(phase?.level ? [`${phaseLine(phase)}: an easy 20 min walk or stretch counts today (text STRETCH for one).`] : []),
     'Not today? Reply SKIP. Text NO WORKOUT REMINDER to stop these.',
   ].join('\n');
 }
@@ -1142,9 +1162,10 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       const a = state.active;
       if (a && !setupQ) {
         // She is looking at a workout right now: swap it at once so she sees the change.
-        const workout = buildWorkout({ minutes: a.minutes, equipment: a.equipment, focus: a.focus, level: a.level, seed: state.total, goal: a.goal, prefs: state.moves });
+        const workout = a.kind === 'flow' ? buildFlow({ minutes: a.minutes, prefs: state.moves })
+          : buildWorkout({ minutes: a.minutes, equipment: a.equipment, focus: a.focus, level: a.level, seed: state.total, goal: a.goal, prefs: state.moves });
         if (workoutId) workout.id = workoutId;
-        workout.restSec = (GOALS[workout.goal] ?? GOALS.health).restSec;
+        workout.restSec = a.kind === 'flow' ? 10 : (GOALS[workout.goal] ?? GOALS.health).restSec;
         state.active = workout;
         return out('plan', `${got}\n\nHere's your workout again with that change:\n\n` + formatWorkout(workout, false, workoutId && workoutUrl ? workoutUrl(workoutId) : null));
       }
@@ -1373,12 +1394,20 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     state.lastDate = today;
     state.total += 1;
     const w = state.active;
+    const flow = w.kind === 'flow';
     recordWorkout(state, localTime(now, state.reminders?.tz ?? tz).date, {
-      type: `Strength: ${FOCUS_LABEL[w.focus] ?? 'full body'}`, minutes: w.minutes,
-      kcal: estimateKcal({ met: 5, minutes: w.minutes }, state.profile?.body?.weightKg), source: 'coach',
+      type: flow ? 'Yoga & stretch' : `Strength: ${FOCUS_LABEL[w.focus] ?? 'full body'}`, minutes: w.minutes,
+      kcal: estimateKcal({ met: flow ? 2.5 : 5, minutes: w.minutes }, state.profile?.body?.weightKg), source: 'coach',
     });
     state.active = null;
     state.history = [...(state.history ?? []), today].slice(-60);
+    const resumeFlow = state.resumeSetup;
+    if (flow) {
+      // A stretch day counts for the streak but does not change the strength level.
+      if (resumeFlow) { state.onboarding = resumeFlow; delete state.resumeSetup; }
+      return out('log', `✅ Logged! Streak: ${plural(state.streak, 'day')} 🔥 · Workouts: ${state.total}${weekLine(state, today)}\n🧘 Nice stretch. Your strength level stays at ${state.level}/5.` +
+        (resumeFlow ? `\n\nNow a few quick questions so the next ones fit you (text SKIP anytime):\n${{ goal: GOAL_Q, experience: EXPERIENCE_Q, days: DAYS_Q }[resumeFlow]}` : ''));
+    }
     const fb = feedbackOf(t);
     const before = state.level;
     state.level = Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, state.level + fb));
@@ -1416,6 +1445,18 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     const before = state.level, dir = feedbackOf(t);
     state.level = Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, state.level + dir));
     return out('adjust', `Got it. ${levelChangeText(state, before, state.level, dir)}${state.level !== before ? '\nSay "too hard" or "too easy" anytime to change it.' : ''}`);
+  }
+
+  // "20 min yoga", "stretch", "拉伸": a yoga & stretch session. 15 minutes if she gives no time.
+  if (FLOW_WORDS.test(t) && !/\b(?:did|done|finished|went to)\b/.test(t)) {
+    if (req.minutes != null && req.minutes < 10) return out('too_short', 'Even 10 minutes of stretching helps! Can you do 10? Reply like "10 min stretch".');
+    const workout = buildFlow({ minutes: req.minutes ?? 15, prefs: state.moves });
+    state.pending = null;
+    if (workoutId) workout.id = workoutId;
+    workout.restSec = 10;
+    state.active = workout;
+    const note = req.minutes == null ? 'Here is a 15 min stretch. Say "30 min yoga" for a longer one.\n\n' : req.minutes > 60 ? 'I capped it at 60 minutes.\n' : '';
+    return out('plan', note + formatFlow(workout, workoutId && workoutUrl ? workoutUrl(workoutId) : null));
   }
 
   if (asksWorkout || state.pending) {

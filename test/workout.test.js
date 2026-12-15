@@ -93,3 +93,20 @@ test('a workout with home dumbbells offers a "No equipment today" button', async
   assert.ok((await labels('20 min with dumbbells')).includes('No equipment today'));
   assert.ok(!(await labels('no weights')).includes('No equipment today'));
 });
+
+test('workout page has the warm-up and cool-down; a yoga page has neither and no level', async () => {
+  const { app } = setup();
+  const idOf = (r) => r.body.replies[0].match(/\/w\/([\w-]+)/)?.[1];
+  const legs = await app.brain({ text: '30 min legs', session: 'mob' });
+  const page = app.workoutView(idOf(legs));
+  assert.equal(page.kind, 'strength');
+  assert.deepEqual(page.warmup.map((x) => x.name), ['March in place', 'Leg swings (each side)', 'Hip circles', 'Slow half squats']);
+  assert.equal(page.cooldown.at(-1).name, "Child's pose");
+  const yoga = await app.brain({ text: '20 min yoga', session: 'mob2' });
+  const flow = app.workoutView(idOf(yoga));
+  assert.equal(flow.kind, 'flow');
+  assert.deepEqual(flow.warmup, []);
+  assert.match(flow.title, /20-min Yoga & stretch/);
+  assert.ok(flow.exercises.every((e) => e.holdSec > 0));
+  assert.equal((await app.brain({ text: '20 min yoga', session: 'mob3' })).body.suggestions[0].label, 'I finished it 🧘');
+});

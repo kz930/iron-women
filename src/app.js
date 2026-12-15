@@ -1,4 +1,5 @@
 import { safetyLevel, withPainNote, URGENT_REPLY } from './safety.js';
+import { warmupFor, cooldownFor, MOBILITY_ZH } from './mobility.js';
 import { movePrefItems } from './movePrefs.js';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -109,6 +110,9 @@ export function suggestionsFor(intent, state) {
   }
   if (intent === 'ask_minutes' || intent === 'too_short') {
     return ['15', '30', '45'].map((n) => ({ label: `${n} minutes`, text: n }));
+  }
+  if ((intent === 'plan' || intent === 'plan_cycle') && state?.active?.kind === 'flow') {
+    return [{ label: 'I finished it 🧘', text: 'done' }, { label: '30 min yoga', text: '30 min yoga' }, ASK_WORKOUT_CHIPS[0]];
   }
   if (intent === 'plan' || intent === 'plan_cycle') {
     return [
@@ -593,10 +597,16 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     if (!rec) return null;
     const w = rec.workout;
     const zh = store.getChat(rec.chatKey)?.lang === 'zh';
+    const flow = w.kind === 'flow';
+    const mob = (list) => list.map((x) => ({ name: zh ? MOBILITY_ZH[x.name] ?? x.name : x.name, sec: x.sec }));
     return {
       lang: zh ? 'zh' : 'en',
+      kind: flow ? 'flow' : 'strength',
+      warmup: flow ? [] : mob(warmupFor(w.focus, w.prefs)),
+      cooldown: flow ? [] : mob(cooldownFor(w.focus, w.prefs)),
       sample: !!rec.sample, // the home page sample: no account, so no settings
-      title: zh ? `${w.minutes}分钟${FOCUS_ZH[w.focus] ?? ''}训练` : `${w.minutes}-min ${FOCUS_LABEL[w.focus]} workout`,
+      title: flow ? (zh ? `${w.minutes}分钟瑜伽拉伸` : `${w.minutes}-min Yoga & stretch`)
+        : zh ? `${w.minutes}分钟${FOCUS_ZH[w.focus] ?? ''}训练` : `${w.minutes}-min ${FOCUS_LABEL[w.focus]} workout`,
       equipment: zh ? EQUIPMENT_ZH[w.equipment] : EQUIPMENT_LABEL[w.equipment],
       level: w.level,
       goalKey: w.goal ?? null,
@@ -604,14 +614,14 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       fits: movePrefItems(w.prefs, { zh }), // "easy on your knees": the limits this workout was built around
       restTip: (GOALS[w.goal] ?? GOALS.health).rest,
       restSec: w.restSec ?? 50,
-      circuit: w.goal === 'fat_loss', // one set of each move in a row, then repeat
+      circuit: !flow && w.goal === 'fat_loss', // one set of each move in a row, then repeat
       status: rec.status,
       exercises: w.exercises.map((e) => {
         const m = e.dose.match(/^(\d+) × (\d+)(s?)$/); // "3 × 12" or "3 × 40s"
         const info = infoFor(e.name);
         const cn = zh ? EXERCISES_ZH[e.name] : null;
         return {
-          name: cn?.name ?? e.name,
+          name: cn?.name ?? (zh ? MOBILITY_ZH[e.name] : null) ?? e.name,
           dose: e.dose,
           sets: m ? Number(m[1]) : 1,
           holdSec: m && m[3] ? Number(m[2]) : null,

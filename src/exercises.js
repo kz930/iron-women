@@ -1,3 +1,4 @@
+import { MOBILITY_INFO } from './mobility.js';
 // Plain-language how-to for every exercise the coach can pick.
 // cue: one short hint for the iMessage list. steps: 3 simple steps. mistake: the most common error.
 export const EXERCISES = {
@@ -307,7 +308,7 @@ export const EXERCISES = {
 };
 
 export function infoFor(name) {
-  return EXERCISES[name] ?? null;
+  return EXERCISES[name] ?? MOBILITY_INFO[name] ?? null;
 }
 
 export function demoUrl(name) {

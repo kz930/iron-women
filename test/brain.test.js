@@ -404,3 +404,47 @@ test('no equipment means no equipment: bodyweight plans never use dumbbells, ban
     say('skip');
   }
 });
+
+test('warm-up and cool-down match the day, and skip knee-heavy moves for bad knees', () => {
+  const say = chat();
+  const legs = say('30 min legs');
+  assert.match(legs.replies[0], /🔥 Warm up 3 min: march in place · leg swings · hip circles · slow half squats/);
+  assert.match(legs.replies[0], /🧊 Cool down 3 min: standing quad stretch · hamstring stretch · figure-4 glute stretch · child's pose/);
+  say('skip');
+  assert.match(say('30 min upper body').replies[0], /Warm up 3 min: march in place · arm circles · cat-cow · wall push-ups[\s\S]*Cool down 3 min: chest opener stretch/);
+  say('skip'); say('bad knees');
+  const knees = say('30 min legs').replies[0];
+  assert.doesNotMatch(knees.match(/🔥.*\n/)[0], /squat/);
+  assert.doesNotMatch(knees.match(/🧊.*/)[0], /child's pose/);
+});
+
+test('yoga & stretch: a timed session of poses, no equipment, logged without changing the level', () => {
+  const say = chat();
+  const s = say('stretch');
+  assert.equal(s.intent, 'plan');
+  assert.equal(s.state.active.kind, 'flow');
+  assert.match(s.replies[0], /15 min stretch[\s\S]*🧘 15-min Yoga & stretch \(no equipment\)[\s\S]*Child's pose: 60 sec/);
+  assert.match(s.replies[0], /Low lunge: 30 sec each side/);
+  const secs = s.state.active.exercises.reduce((t, e) => { const [, n, x] = e.dose.match(/^(\d+) × (\d+)s$/); return t + n * x; }, 0);
+  assert.ok(secs >= 9 * 60 && secs <= 15 * 60, `${secs} sec of holds`);
+
+  const done = say('done, too easy');
+  assert.match(done.replies[0], /Nice stretch\. Your strength level stays at 2\/5/);
+  assert.equal(done.state.level, 2);
+
+  assert.equal(say('30 min yoga').state.active.minutes, 30);
+  say('done');
+  assert.equal(say('瑜伽 20分钟').state.active.kind, 'flow');
+  say('done');
+  assert.equal(say('did yoga for 45 minutes').intent, 'move_log'); // past tense: logs what she did on her own
+  assert.equal(say('5 min stretch').intent, 'too_short');
+});
+
+test('yoga & stretch for bad knees or wrists leaves out poses that press on them', async () => {
+  const { buildFlow } = await import('../src/mobility.js');
+  const knees = buildFlow({ minutes: 30, prefs: { avoid: ['knees'] } }).exercises.map((e) => e.name).join();
+  assert.doesNotMatch(knees, /Child's pose|Low lunge|Pigeon|Cat-cow|Thread the needle/);
+  assert.match(knees, /Knees-to-chest hug/);
+  const wrists = buildFlow({ minutes: 30, prefs: { avoid: ['wrists'] } }).exercises.map((e) => e.name).join();
+  assert.doesNotMatch(wrists, /Downward dog|Cat-cow|Thread the needle/);
+});
