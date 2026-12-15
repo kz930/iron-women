@@ -64,7 +64,7 @@ test('daily check-ins go out in Chinese for someone who writes Chinese', async (
   const config = { ...configFromEnv({ NEBIUS_API_KEY: 'k', NEBIUS_MODEL_ID: 'm' }), personHashSecret: 'x' };
   const fetchImpl = async (url, opts) => {
     const b = JSON.parse(opts.body);
-    const keep = (m) => ' ' + (m.match(/\[\[[LC]\d+\]\]/g) ?? []).join(' '); // a good translator keeps the markers
+    const keep = (m) => ' ' + (m.match(/⟦[LC]\d+⟧/g) ?? []).join(' '); // a good translator keeps the markers
     const content = /Simplified Chinese/.test(b.messages[0].content)
       ? JSON.stringify({ messages: JSON.parse(b.messages[1].content).messages.map((m) => '该运动啦 💪' + keep(m)) }) : '{"chat":true}';
     return { ok: true, json: async () => ({ choices: [{ message: { content } }] }) };
@@ -296,4 +296,15 @@ test('during the height/weight question, a message with no numbers can reach the
   assert.equal(couldUnderstand('can I do this workout if I am pregnant?', { onboarding: 'body' }), true);
   assert.equal(couldUnderstand('165 cm, 60 kg, 25', { onboarding: 'body' }), false);
   assert.equal(couldUnderstand('Thai', { onboarding: 'style' }), false);
+});
+
+test('translation: a reply that forgets the closing ]} still counts', async () => {
+  const { toChinese } = await import('../src/understand.js');
+  const fetchImpl = async (url, opts) => {
+    const msgs = JSON.parse(JSON.parse(opts.body).messages[1].content).messages;
+    const broken = JSON.stringify({ messages: msgs.map((m) => '随时发 ' + m.match(/⟦C\d+⟧/)[0]) }).replace(/\]\}$/, '}');
+    return new Response(JSON.stringify({ choices: [{ message: { content: broken } }] }), { status: 200 });
+  };
+  const out = await toChinese({ fetchImpl, baseUrl: 'https://x/v1', apiKey: 'k', model: 'm', replies: ['Text CYCLE OFF anytime.'] });
+  assert.equal(out[0], '随时发 CYCLE OFF');
 });
