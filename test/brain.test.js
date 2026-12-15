@@ -358,3 +358,49 @@ test('equipment gone for good vs. just today', () => {
   assert.equal(ask.intent, 'ask_minutes');
   assert.match(say('20').replies[0], /\(no equipment/);
 });
+
+test('home dumbbells or bands go where they fit: pulls and one squat or hinge, never core, 1 to 3 per workout', () => {
+  const kitRe = { dumbbells: /dumbbell|goblet|weighted|suitcase/i, bands: /band/i };
+  const coreBody = /^(Plank|Dead bugs|Bicycle crunches|Side plank \(each side\))$/;
+  for (const equipment of ['dumbbells', 'bands']) {
+    for (const focus of ['full', 'lower', 'upper', 'back', 'arms', 'core']) {
+      for (const minutes of [15, 20, 30, 45]) {
+        for (let seed = 0; seed < 12; seed++) {
+          const w = buildWorkout({ minutes, equipment, focus, level: 2, seed });
+          const kit = w.exercises.filter((e) => kitRe[equipment].test(e.name));
+          const where = `${equipment} ${focus} ${minutes} #${seed}`;
+          assert.ok(kit.length >= 1 && kit.length <= 3, `${where}: ${kit.length} moves with equipment`);
+          assert.ok(kit.length < w.exercises.length, `${where}: every move uses equipment`);
+          if (focus === 'full' || focus === 'upper') assert.ok(/row|flye|pull|pulldown/i.test(kit.map((e) => e.name).join()), `${where}: no pull with equipment`);
+          if (focus === 'core') assert.ok(w.exercises.filter((e) => coreBody.test(e.name)).length >= 2, `${where}: core uses equipment`);
+        }
+      }
+    }
+  }
+});
+
+test('bodyweight and gym workouts are unchanged by the home equipment rule', () => {
+  const w = buildWorkout({ minutes: 30, equipment: 'bodyweight', focus: 'full', level: 2, seed: 0 });
+  assert.ok(w.exercises.every((e) => !/dumbbell|band/i.test(e.name)));
+  const g = buildWorkout({ minutes: 30, equipment: 'gym', focus: 'full', level: 2, seed: 0 });
+  assert.equal(g.exercises[0].name, 'Leg press');
+});
+
+test('no equipment means no equipment: bodyweight plans never use dumbbells, bands or machines', () => {
+  const kit = /dumbbell|goblet|weighted|suitcase|band|cable|machine|barbell|kettlebell|pull-?up|pulldown|leg press|hanging|bench/i;
+  for (const focus of ['full', 'lower', 'upper', 'back', 'arms', 'core']) {
+    for (const minutes of [10, 20, 30, 45, 90]) {
+      for (const prefs of [null, { avoid: ['knees', 'wrists', 'back'] }, { avoid: ['jumping', 'lunges', 'squats', 'push-ups', 'planks'] }]) {
+        for (let seed = 0; seed < 10; seed++) {
+          const w = buildWorkout({ minutes, equipment: 'bodyweight', focus, level: 3, seed, goal: 'fat_loss', prefs });
+          for (const e of w.exercises) assert.doesNotMatch(e.name, kit, `${focus} ${minutes} #${seed}`);
+        }
+      }
+    }
+  }
+  const say = chat();
+  for (const t of ['20 min', '30 min legs', '20 min at home']) {
+    assert.equal(say(t).state.active.equipment, 'bodyweight', t);
+    say('skip');
+  }
+});

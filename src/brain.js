@@ -241,15 +241,32 @@ export function buildWorkout({ minutes, equipment, focus, level, seed, goal = nu
   const cardio = prefs?.cardio ?? goal === 'fat_loss';
   if (cardio && count >= 4) patterns[count - 1] = 'cardio'; // finish with a cardio burst
   const poolFor = (pattern) => pattern === 'cardio' ? CARDIO : [...primary[pattern], ...(equipment === 'bodyweight' ? [] : secondary[pattern])];
+  // Home dumbbells or bands go where they help most, not in every move:
+  // pulling moves (bodyweight back moves are weak), one squat or hinge, and the first press on an arms day.
+  // Core and cardio stay bodyweight; the rest mix. At most 3 moves with equipment.
+  const homeKit = equipment === 'dumbbells' || equipment === 'bands';
+  const nth = {};
+  let kitUsed = 0;
+  const sourceFor = (pattern) => {
+    nth[pattern] = (nth[pattern] ?? 0) + 1;
+    if (!homeKit || pattern === 'cardio') return 'mixed';
+    if (kitUsed >= 3 || pattern === 'core') return 'body';
+    if (pattern === 'back') return 'kit';
+    if (nth[pattern] === 1 && (pattern === 'lower' || (pattern === 'arms' && focus === 'arms'))) return 'kit';
+    return 'mixed';
+  };
   patterns.forEach((pattern, i) => {
     // Moves she said to skip are out; moves she loves come first. If a whole group is out
     // (bad knees on leg day), borrow a safe move from another group.
     const order = (pool) => pool.map((_, k) => pool[(seed + i + k) % pool.length]).filter(([n]) => !used.has(n) && !avoids(prefs, n));
-    let picks = order(poolFor(pattern));
+    const source = sourceFor(pattern);
+    let picks = source === 'kit' ? order(primary[pattern]) : source === 'body' ? order(LIB.bodyweight[pattern]) : [];
+    if (!picks.length) picks = order(poolFor(pattern));
     if (!picks.length) picks = ['lower', 'back', 'core', 'arms'].flatMap((p) => order(poolFor(p)));
     if (!picks.length) return;
     const [name, kind] = picks.find(([n]) => likes(prefs, n)) ?? picks[0];
     used.add(name);
+    if (homeKit && primary[pattern]?.some(([n]) => n === name)) kitUsed += 1;
     const weighted = equipment !== 'bodyweight' && pattern !== 'cardio' && Object.values(primary).some((g) => g.some(([n]) => n === name));
     exercises.push({ name, dose: dose(kind, level, weighted, minutes, goal) });
   });
