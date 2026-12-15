@@ -28,7 +28,7 @@ test('realistic conversation: start, workout, done with feedback, next day harde
   const done = say('done! that was too easy');
   assert.equal(done.intent, 'log');
   assert.match(done.replies[0], /Streak: 1 day/);
-  assert.match(done.replies[0], /harder/);
+  assert.match(done.replies[0], /Level 3\/5 next time/);
   assert.equal(done.state.level, 3);
 
   const plan2 = say('20 min dumbbells', day2);
@@ -245,4 +245,36 @@ test('first chat: after a real workout, setup does not offer a sample workout', 
   const say = chat();
   say('hi'); say('20 min at home'); say('done');
   assert.doesNotMatch(say('2').replies[0], /SAMPLE/);
+});
+
+test('too easy / too hard: the reply shows what changes next time, with real numbers', () => {
+  const say = chat();
+  say('20 min at home');
+  const done = say('done, too easy');
+  assert.match(done.replies[0], /Level 3\/5 next time/);
+  assert.match(done.replies[0], /: 14 times \(was 12\)/);
+  assert.match(done.replies[0], /: 50 sec \(was 40\)/);
+
+  const up = say('too easy');
+  assert.equal(up.intent, 'adjust');
+  assert.match(up.replies[0], /Level 4\/5[\s\S]*And 3 rounds instead of 2/);
+
+  say('too easy');
+  const top = say('too easy');
+  assert.equal(top.state.level, 5);
+  assert.match(top.replies[0], /top level \(5\/5\) already/);
+
+  const down = say('too hard');
+  assert.match(down.replies[0], /Level 4\/5 next time, a bit lighter[\s\S]*\(was 18\)/);
+});
+
+test('too hard at the easiest level, and before any workout', () => {
+  const say = chat();
+  say('20 min at home'); say('done too hard');
+  const low = say('too hard');
+  assert.equal(low.state.level, 1);
+  assert.match(low.replies[0], /easiest level \(1\/5\) already/);
+
+  const fresh = chat();
+  assert.match(fresh('too easy').replies[0], /Level 3\/5 next time 💪 A few more times per move/);
 });

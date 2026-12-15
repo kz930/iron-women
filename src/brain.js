@@ -337,6 +337,33 @@ function feedbackOf(t) {
   return 0;
 }
 
+// "too easy" / "too hard": show what really changes next time, using the same time and place as her last workout.
+// Moves rotate each workout, so the examples are from the workout she'd get next, at the old and the new level.
+function levelChangeText(state, from, to, dir) {
+  if (from === to) {
+    if (dir > 0) return `You're at the top level (${to}/5) already 💪 For more, ask for a longer workout or add weights.`;
+    if (dir < 0) return `You're at the easiest level (${to}/5) already. Try a shorter one, like 15 min, and rest as long as you need.`;
+    return null;
+  }
+  const head = to > from ? `Level ${to}/5 next time 💪` : `Level ${to}/5 next time, a bit lighter 👍`;
+  const w = state.active ?? state.lastWorkout;
+  if (!w?.minutes) return `${head} ${to > from ? 'A few more times per move and longer holds.' : 'A few fewer times per move and shorter holds.'}`;
+  const args = { minutes: w.minutes, equipment: w.equipment ?? 'bodyweight', focus: w.focus ?? 'full', seed: state.total, goal: state.profile?.goal ?? w.goal ?? null, prefs: state.moves };
+  const old = buildWorkout({ ...args, level: from }).exercises;
+  const now = buildWorkout({ ...args, level: to }).exercises;
+  const parse = (d) => { const m = String(d).match(/^(\d+) × (\d+)(s?)$/); return m && { sets: +m[1], n: +m[2], hold: Boolean(m[3]) }; };
+  const shown = []; let roundsFrom = null, roundsTo = null;
+  for (let i = 0; i < now.length; i++) {
+    const a = parse(old[i]?.dose), b = parse(now[i].dose);
+    if (!a || !b) continue;
+    if (a.sets !== b.sets) { roundsFrom = a.sets; roundsTo = b.sets; }
+    if (a.n === b.n || shown.some((x) => x.hold === b.hold)) continue; // one move with times, one with a hold
+    shown.push({ hold: b.hold, line: `• ${now[i].name}: ${b.n} ${b.hold ? 'sec' : 'times'} (was ${a.n})` });
+  }
+  const rounds = roundsTo != null ? `\nAnd ${roundsTo} rounds instead of ${roundsFrom}.` : '';
+  return `${head} Your next ${w.minutes} min, for example:\n${shown.map((x) => x.line).join('\n')}${rounds}`;
+}
+
 function plural(n, word) {
   return `${n} ${word}${n === 1 ? '' : 's'}`;
 }
@@ -1283,11 +1310,8 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     const fb = feedbackOf(t);
     const before = state.level;
     state.level = Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, state.level + fb));
-    const next =
-      state.level > before ? "Next workout will be a bit harder." :
-      state.level < before ? "I'll ease off a bit next time." :
-      fb !== 0 ? `You're already at level ${state.level}, so I'll keep it there.` :
-      'Same level next time. Tell me "too easy" or "too hard" anytime.';
+    state.lastWorkout = { minutes: w.minutes, equipment: w.equipment, focus: w.focus };
+    const next = levelChangeText(state, before, state.level, fb) ?? 'Same level next time. Tell me "too easy" or "too hard" anytime.';
     const resume = state.resumeSetup;
     if (resume) { state.onboarding = resume; delete state.resumeSetup; }
     const SETUP_AGAIN = { goal: GOAL_Q, experience: EXPERIENCE_Q, days: DAYS_Q };
@@ -1317,9 +1341,9 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
   }
 
   if (/^(too easy|too hard|easier|harder)$/.test(t)) {
-    const before = state.level;
-    state.level = Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, state.level + feedbackOf(t)));
-    return out('adjust', state.level === before ? `You're at level ${state.level} already.` : `Got it. You're now at level ${state.level}/5.`);
+    const before = state.level, dir = feedbackOf(t);
+    state.level = Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, state.level + dir));
+    return out('adjust', `Got it. ${levelChangeText(state, before, state.level, dir)}${state.level !== before ? '\nSay "too hard" or "too easy" anytime to change it.' : ''}`);
   }
 
   if (asksWorkout || state.pending) {
