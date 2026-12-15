@@ -1,8 +1,64 @@
 # Iron Women
 
-A strength coach for women in iMessage. Text your time and equipment, get a workout in seconds, reply DONE to log it. Streaks and difficulty adapt to your feedback. Built for Merry Shipmas (Linq "One Text Away").
+**A fitness and food coach for women that lives in iMessage.** Text how much time you have and where you are, and get a workout made for you in seconds, with a link that times every move and counts out loud. It remembers your body, your equipment and your cycle, so every workout fits. No app, no login.
 
-▶ **[Watch the 36-second demo video](https://youtu.be/bpxCF9RWwU0)** · Live: https://iron-women-production.up.railway.app · Text START to +1 (650) 698-9504
+▶ **[Watch the 36-second demo](https://youtu.be/bpxCF9RWwU0)** · **Live:** https://iron-women-production.up.railway.app · **Text START to +1 (650) 698-9504**
+
+Built for Merry Shipmas: Linq "One Text Away" (iMessage) and the Nebius open-model power-up.
+
+## Try it in 30 seconds
+
+1. Open the [live page](https://iron-women-production.up.railway.app) and scroll to **Try it right here** (or text START from an iPhone).
+2. Say `hi`, then `20 min at home`. Open the workout link: the timer leads you through the warm-up, each move and the cool-down.
+3. Reply `done, too easy`. It tells you exactly what changes next time, like "14 times (was 12)".
+4. Try `bad knees`, `my knee hurts`, `stretch`, `20 min, small dumbbells` or `no weights`.
+
+## What it does
+
+**Workouts that fit you**
+- A workout for your time, place and body part (`30 min at home, legs`, `45 min at the gym`), at your level.
+- Moves rotate every workout. `too easy` / `too hard` changes the level and shows the new numbers.
+- Remembers limits: `bad knees`, `no jumping`, `I love squats`. Those moves leave (or join) every workout.
+- Remembers what you have at home. Dumbbells or bands go only where they help most (pulls, one squat or hinge), never in every move. `NO WEIGHTS` swaps today's workout to bodyweight; `EQUIPMENT` changes it.
+- Every workout has a 3-minute warm-up and cool-down for the body part you trained, built into the timer.
+- `STRETCH` or `20 min yoga`: a timed yoga & stretch session, easy on bad knees or wrists.
+- Cycle-aware: tell it when your period started and low-energy days get lighter, with food tips for each phase.
+- Safe when it hurts: "my knee hurts" gets "stop and rest, see a doctor if it lasts" first. Chest pain or feeling faint gets only a stop-and-get-help reply, never a workout.
+
+**Food**
+- Send a photo of your plate for calories, protein, carbs and fat. Photos are never saved.
+- `I have chicken, rice and spinach`: 3 dinner ideas, the steps, and only what you still need to buy, on a shared grocery list.
+- `MEALS`: a week of meals for your goal, with two choices for each meal.
+
+**Habits**
+- `DONE` logs it, with streaks and a weekly count. `ran 30 min` logs what you did on your own.
+- Daily nudges at your time that stay quiet if you already trained. `DASHBOARD`: a private progress page (today, week, month, 8-week trend).
+- English by default, Chinese if you write in Chinese.
+
+The full list of texts is on the [live page](https://iron-women-production.up.railway.app#commands).
+
+## How it is built
+
+- **No dependencies.** Node 22, one HTTP server, plain HTML pages. `npm test` runs 148 offline tests.
+- **Rules first, model second.** Tested rules in [`src/brain.js`](src/brain.js) decide every reply. An open model on Nebius only turns everyday wording into the bot's own commands ([`src/understand.js`](src/understand.js)), or answers small talk. Workouts, logs, levels and reminders always come from the rules.
+- **Workouts** are built from a move library by body part, equipment, level, goal and her limits ([`src/brain.js`](src/brain.js), [`src/movePrefs.js`](src/movePrefs.js)). Warm-ups, cool-downs and yoga are in [`src/mobility.js`](src/mobility.js); pain and warning signs in [`src/safety.js`](src/safety.js).
+- **iMessage** through Linq: Standard Webhooks signature check, de-duplication, then the reply ([`src/linq.js`](src/linq.js)).
+
+## Nebius Token Factory
+
+Open models on Nebius do four jobs. Each one has a built-in fallback, so the coach still answers if the model is off, slow or wrong.
+
+| Job | File | Fallback |
+|---|---|---|
+| Understand everyday messages ("stop reminding me", "我要睡了 明天跑步") | [`src/understand.js`](src/understand.js) | the rules on her own words |
+| Food photo → calories and macros | [`src/vision.js`](src/vision.js) | asks her to say it in words |
+| Fridge to dinner: 3 ideas from what she has | [`src/fridge.js`](src/fridge.js) | built-in recipes |
+| Replies in Chinese | [`src/understand.js`](src/understand.js) | English |
+
+- Calls go to `POST https://api.tokenfactory.nebius.com/v1/chat/completions` from the server only ([`src/nebius.js`](src/nebius.js)), with a server-side `NEBIUS_API_KEY`. Only the message text is sent, never a phone number.
+- Model answers must be JSON and are checked on the server. For fridge ideas, anything with an allergen, a diet break or a food she does not have is dropped.
+
+**See it live (no login):** open [`/fridge`](https://iron-women-production.up.railway.app/fridge), press **Get 3 ideas**. The badge shows **Live · Nebius Token Factory** with the model, the seconds the call took and the completion tokens, all read from the real response. Add "peanuts" to allergies and run again: no idea uses peanuts. Without a key, results say **Simulated · built-in recipes**.
 
 ## Run locally
 
@@ -12,28 +68,34 @@ npm start              # http://localhost:3000
 npm test               # offline tests, no network
 ```
 
-No dependencies. Node 22+.
+Add `NEBIUS_API_KEY`, `NEBIUS_MODEL_ID` and `NEBIUS_BASE_URL` to `.env` to turn on the model features.
 
 ## Routes
 
 | Route | What it does |
 |---|---|
-| `GET /` | Public companion page: one-tap Text START, web test, live mirror |
-| `GET /api/health` | `{ ok: true }` |
+| `GET /` | Public page: one-tap Text START, features, cheat sheet, web test, live mirror |
+| `POST /api/brain` | `{ text, session }` → coach replies. Web test only; sends no iMessage |
+| `POST /webhooks/linq` | Linq `message.received` webhook (signature checked, de-duplicated) |
+| `GET /w/<id>` | Workout page: warm-up, moves and cool-down with a voice timer |
+| `GET /m/<id>` | Meal page: a week of meals with two choices each |
+| `GET /g/<id>` | Shared grocery list |
+| `GET /me/<id>` | Private progress page |
+| `GET /fridge` | Fridge-to-dinner demo on Nebius |
+| `GET /sample` | A sample workout, no account |
 | `GET /api/turns` | Last 5 iMessage turns, redacted (no phone numbers, emails or links) |
-| `POST /api/brain` | `{ text, session }` → coach replies. Web simulation only; sends no iMessage |
-| `POST /webhooks/linq` | Linq `message.received` webhook (Standard Webhooks signature verified, deduplicated) |
+| `GET /api/health` | `{ ok: true }` |
 
-## Safety
+## Safety and privacy
 
+- Phone numbers are hashed (HMAC-SHA256 → `u_<24 hex>`) and never logged or stored in plain text.
+- Weight, height and calories are optional. `DELETE MY DATA` erases height, weight and age. Food photos are never saved.
+- Pain gets a safety note first; warning signs get a stop-and-get-help reply. Iron Women is a fitness guide, not medical advice.
 - Real iMessage replies stay off until `LINQ_REPLIES_ENABLED=true`.
-- Phone numbers are hashed (HMAC-SHA256 → `u_<24 hex>`) and never logged or sent to Merry Shipmas.
-- Tracking failures never block a reply.
 
 ## Hosting on Railway (always on)
 
-Linq only passes messages along; this server has to run somewhere public and always on,
-so replies and the 8 am / 9 pm check-ins keep working when your laptop is closed.
+Linq only passes messages along, so this server has to run somewhere public and always on for replies and daily check-ins.
 
 1. Create a Railway account at railway.com (you choose the plan; it costs money after the trial).
 2. Log in: `npx @railway/cli@5 login`
@@ -45,49 +107,3 @@ so replies and the 8 am / 9 pm check-ins keep working when your laptop is closed
 8. Stop `npm run dev:linq` on your laptop, or both servers will reply.
 
 Check it: `https://<your-domain>/api/health` should return `{"ok":true}`.
-
-## Nebius Power-Up: fridge to dinner
-
-Text what's in your fridge, get 3 dish ideas, reply 1/2/3 for the steps and only the missing
-ingredients, then reply YES to add them to a shared grocery list. It remembers your pantry,
-diet and allergies. The ideas come from an open model on **Nebius Token Factory**.
-
-- Server call: [`src/nebius.js`](src/nebius.js) → `POST https://api.tokenfactory.nebius.com/v1/chat/completions`
-  with `NEBIUS_MODEL_ID` and a server-only `NEBIUS_API_KEY` (never sent to the browser).
-- Feature: [`src/fridge.js`](src/fridge.js). The model must answer in JSON. Every reply is checked; broken
-  JSON, an HTTP error or a timeout falls back to the built-in recipes, and ideas that use an
-  allergen, a diet break or a food the user doesn't have are dropped on the server.
-- Prefers dishes that use **only** what you have (plus staples like oil, salt and spices).
-- Browser demo (no login): `/fridge`. Shared grocery list: `/g/<id>`.
-- iMessage: "I have tofu, rice and kimchi" → `1`/`2`/`3` → `YES`. `MY PANTRY`, `CLEAR PANTRY`.
-
-### Run it
-
-```bash
-npm start            # then open http://localhost:3000/fridge
-npm test             # offline tests with a mock Nebius (success, changed input, malformed, failures)
-```
-
-Without `NEBIUS_API_KEY`, results are labelled **Simulated · built-in recipes**. With a key, they
-show **Live · Nebius Token Factory** plus the model name, the time the call took and the token
-count, all read from the real response (`model`, wall-clock latency, `usage.completion_tokens`).
-If the response has no `usage`, no token count is shown; nothing is estimated.
-
-### Verify real token usage
-
-1. Put `NEBIUS_API_KEY`, `NEBIUS_MODEL_ID` (an active model from the Token Factory catalog) and
-   `NEBIUS_BASE_URL` in `.env`, then `npm start`.
-2. On `/fridge`, press **Get 3 ideas**. The badge shows the model, seconds and completion tokens.
-3. The server log prints one line per call: `nebius demo source=live <model> · 1.4 s · 180 tokens`.
-4. In the Nebius Token Factory console, open usage/billing: the request count and tokens for that
-   model go up by the same amount.
-
-### 30-second walkthrough for judges
-
-1. Open `/fridge`. The example says "beef stew, rice, salad, eggs and spinach. No broccoli."
-2. Press **Get 3 ideas**: 3 dishes appear, need-nothing ideas first, with the ⚡ Live badge
-   (model, seconds, tokens).
-3. Add "peanuts" to allergies and run again: no idea uses peanuts.
-4. Tap an idea that needs something, then **Yes, add to my grocery list** → open the shared list
-   and tick an item off.
-5. On iMessage, the same flow: "I have tofu and rice" → `2` → `YES`.
