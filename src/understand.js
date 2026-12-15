@@ -13,7 +13,7 @@ Turn the message into 1 or 2 commands from this list, filled in with her details
 
 Commands (copy the shape exactly, in English):
 WORKOUTS
-- "<N> min at home <body part>" / "<N> min dumbbells <body part>" / "<N> min at the gym" : she wants a workout now. <N> is HER number of minutes
+- "<N> min at home <body part>" / "<N> min dumbbells <body part>" / "<N> min at the gym <body part>" : she wants a workout now. Keep the body part she names (legs, upper body, arms, back, core, full body). <N> is HER number of minutes
 - "next workout" : she asks what WORKOUT or exercise to do today or tomorrow (练什么, 做什么运动), but gives no minutes
 - "done" / "done too easy" / "done too hard" : she finished the workout
 - "<N> min stretch" : she wants a yoga or stretch session now (拉伸, 瑜伽, 伸展, 想拉伸一下). Use 15 if she gives no minutes

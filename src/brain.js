@@ -194,12 +194,12 @@ export function parseRequest(text) {
   else if (HOME.test(t) || AWAY.test(t)) equipment = 'bodyweight';
 
   let focus = null;
-  if (/full|total|whole[ -]?body|everything|all over/.test(t)) focus = 'full';
-  else if (/\bback\b|\blats?\b|posture/.test(t)) focus = 'back'; // before legs, so "lower back" is a back day
-  else if (/\blegs?\b|lower|glutes?|booty|butt|thighs?/.test(t)) focus = 'lower';
-  else if (/upper/.test(t)) focus = 'upper';
-  else if (/\barms?\b|chest|shoulders?|triceps?|biceps?|push/.test(t)) focus = 'arms';
-  else if (/\bcore\b|\babs?\b|stomach|belly/.test(t)) focus = 'core';
+  if (/full|total|whole[ -]?body|everything|all over|全身/.test(t)) focus = 'full';
+  else if (/\bback\b|\blats?\b|posture|背部|练背|后背/.test(t)) focus = 'back'; // before legs, so "lower back" is a back day
+  else if (/\blegs?\b|lower|glutes?|booty|butt|thighs?|腿|臀|下半身/.test(t)) focus = 'lower';
+  else if (/upper|上半身|上肢/.test(t)) focus = 'upper';
+  else if (/\barms?\b|chest|shoulders?|triceps?|biceps?|push|手臂|胳膊|肩|胸/.test(t)) focus = 'arms';
+  else if (/\bcore\b|\babs?\b|stomach|belly|核心|腹|肚子/.test(t)) focus = 'core';
 
   return { minutes, equipment, focus };
 }
@@ -1155,6 +1155,14 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
   const userTz = state.reminders?.tz ?? tz;
   const local = localTime(now, userTz);
   state.lastSeen = local.date;
+  // The food-style question is open, but she asked for something else (a workout, STATS, "I have eggs"): answer that, and ask about food style another time.
+  if (state.onboarding === 'style' && !/^\s*[\d\s,]+$/.test(t) && (
+    (req.minutes != null && !bareNumber) || req.equipment || req.focus || FLOW_WORDS.test(t) ||
+    /\b(workout|train|exercise|done|finished|ran|walked|swam|cycled)\b|练|跑了|做完|拉伸|瑜伽|热身|放松/.test(t) ||
+    /^(stats|dashboard|settings|help|undo|calories( today)?|cycle|moves|equipment|goals|reminders?( on| off)?|stop|hi|hello|delete my data|no workout reminder|no weights|warm ?up|cool ?down|grocery list|my pantry)\b/.test(t) ||
+    /^(i (have|had|ate|got|just had)|my period|period|workout \d)\b|^(我有|吃了|早饭|早餐|午饭|午餐|晚饭|晚餐)/.test(t))) {
+    state.onboarding = null; delete state.styleOnly; delete state.styleThenMeals;
+  }
   const inSetup = ['body', 'pace', 'diet', 'style', 'reminders'].includes(state.onboarding);
   if (!inSetup) {
     const daily = handleReminderCommands(state, t, { now, tz, mealId, mealUrl });

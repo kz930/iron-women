@@ -488,3 +488,23 @@ test('short workouts get a short warm-up and cool-down', () => {
   assert.match(short, /🧊 Cool down 2 min: hamstring stretch · figure-4 glute stretch\n/);
   assert.match(say('30 min at home').replies[0], /🔥 Warm up 2 min: march in place · arm circles · hip circles · slow half squats/);
 });
+
+test('food-style question: other messages are answered, real answers still count', () => {
+  const after = (text) => { const say = chat(); say('meals'); return say(text); };
+  assert.equal(after('stats').intent, 'stats');
+  assert.match(after('我想练手臂 15分钟 有哑铃').replies[0], /15-min Chest, shoulders & arms workout \(dumbbells/);
+  assert.equal(after('I have chicken, rice and broccoli').intent, 'fridge');
+  assert.equal(after('I had 2 eggs for breakfast').intent, 'eatlog_ai');
+  assert.match(after('45 min at the gym, upper body').replies[0], /45-min Upper-body workout \(gym/);
+  assert.match(after('1 3').replies[0], /Chinese \/ Asian, Mediterranean/);
+  assert.match(after('Thai').replies[0], /Got it/);
+});
+
+test('Chinese body parts pick the day', () => {
+  const day = (t) => chat()(t).replies[0].split('\n')[0];
+  assert.match(day('练腿 20分钟'), /Legs & glutes/);
+  assert.match(day('上半身 20分钟'), /Upper-body/);
+  assert.match(day('练背 20分钟'), /Back/);
+  assert.match(day('核心 20分钟'), /Core/);
+  assert.match(day('全身 20分钟'), /Full-body/);
+});
