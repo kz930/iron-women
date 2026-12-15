@@ -278,3 +278,47 @@ test('too hard at the easiest level, and before any workout', () => {
   const fresh = chat();
   assert.match(fresh('too easy').replies[0], /Level 3\/5 next time 💪 A few more times per move/);
 });
+
+test('home equipment: remembered at home, skipped on trips or with NO WEIGHTS, and can be forgotten', () => {
+  const say = chat();
+  const first = say('20 min at home, small dumbbells');
+  assert.match(first.replies[0], /\(dumbbells, level/);
+  assert.equal(first.state.homeKit, 'dumbbells');
+  say('done');
+
+  const next = say('20 min', day2);
+  assert.match(next.replies[0], /\(dumbbells, level[\s\S]*Using your dumbbells 🏠 No dumbbells today\? Reply NO WEIGHTS/);
+  assert.match(say('I have 30 minutes at home and want to work my legs', day2).replies[0], /Legs & glutes workout \(dumbbells/);
+
+  const swap = say('no weights', day2);
+  assert.equal(swap.intent, 'plan');
+  assert.match(swap.replies[0], /no equipment[\s\S]*I still remember your dumbbells/);
+  assert.equal(swap.state.active.equipment, 'bodyweight');
+  assert.equal(swap.state.homeKit, 'dumbbells');
+  say('done', day2);
+
+  const day3 = new Date('2026-12-14T18:00:00Z');
+  assert.match(say('30 min at the hotel', day3).replies[0], /\(no equipment/);
+  say('done', day3);
+  assert.match(say('20 min, no equipment', day3).replies[0], /\(no equipment/);
+  assert.match(say('45 min at the gym', day3).replies[0], /\(gym/);
+
+  const forget = say("I don't have dumbbells anymore", day3);
+  assert.equal(forget.intent, 'home_kit');
+  assert.equal(forget.state.homeKit, undefined);
+  assert.match(say('20 min at home', day3).replies[0], /\(no equipment/);
+});
+
+test('equipment words: "no weights" is not dumbbells, and Chinese words are understood', () => {
+  assert.equal(parseRequest('20 min, no weights').equipment, 'bodyweight');
+  assert.deepEqual(parseRequest('20分钟 在家 有小哑铃'), { minutes: 20, equipment: 'dumbbells', focus: null });
+  assert.equal(parseRequest('30分钟 弹力带').equipment, 'bands');
+  assert.equal(parseRequest('45分钟 健身房').equipment, 'gym');
+  assert.equal(parseRequest('20分钟 酒店 徒手').equipment, 'bodyweight');
+});
+
+test('settings show what she has at home', () => {
+  const say = chat();
+  say('20 min with bands');
+  assert.match(say('settings').replies[0], /🏠 At home: bands/);
+});

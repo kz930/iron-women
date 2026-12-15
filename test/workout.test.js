@@ -86,3 +86,10 @@ test('web test reply buttons match what the coach just asked', async () => {
   assert.equal((await labels('I have 30 minutes at home and want to work my legs'))[0], 'I finished it 💪');
   assert.equal((await labels('done'))[0], 'What should I eat today?');
 });
+
+test('a workout with home dumbbells offers a "No equipment today" button', async () => {
+  const { app } = setup();
+  const labels = async (text) => (await app.brain({ text, session: 'kit' })).body.suggestions.map((s) => s.label);
+  assert.ok((await labels('20 min with dumbbells')).includes('No equipment today'));
+  assert.ok(!(await labels('no weights')).includes('No equipment today'));
+});

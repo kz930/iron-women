@@ -160,10 +160,20 @@ function wordsToDigits(t) {
     .replace(new RegExp(`\\b(${Object.keys(NUMBER_WORDS).join('|')})\\b`, 'g'), (w) => String(NUMBER_WORDS[w]));
 }
 
+// Where she is and whether she said "no equipment". Home uses what she has at home; away or "no weights" is bodyweight.
+const NO_KIT = /no equipment|no gear|nothing|body ?weight|no weights|no dumbbells|without (?:weights|equipment|dumbbells)|没(?:有)?(?:器械|哑铃)|徒手|不用器械/;
+const HOME = /\bhome\b|\bhouse\b|\bliving room\b|在家|家里/;
+const AWAY = /hotel|\bpark\b|outside|outdoors|\bdorm\b|travel\w*|\btrip\b|office|\bat work\b|酒店|公园|外面|户外|出差|宿舍|办公室/;
+export function parsePlace(text) {
+  const t = String(text ?? '').toLowerCase();
+  return { noKit: NO_KIT.test(t), place: AWAY.test(t) ? 'away' : HOME.test(t) ? 'home' : null };
+}
+const KIT_LABEL = { dumbbells: 'dumbbells', bands: 'bands' };
+
 export function parseRequest(text) {
   const t = wordsToDigits(text.toLowerCase());
   let minutes = null;
-  const m = t.match(/(\d{1,3})\s*-?\s*(?:min|mins|minute|minutes|m)\b/);
+  const m = t.match(/(\d{1,3})\s*-?\s*(?:min|mins|minute|minutes|m)\b/) ?? t.match(/(\d{1,3})\s*(?:分钟|分)/);
   const h = t.match(/(\d(?:\.\d)?)\s*(?:h|hr|hrs|hour|hours)\b/);
   if (/\b(an|1) (hour|hr) and a half\b/.test(t)) minutes = 90;
   else if (m) minutes = Number(m[1]);
@@ -173,10 +183,11 @@ export function parseRequest(text) {
   else if (/^\s*\d{1,3}\s*$/.test(t)) minutes = Number(t.trim());
 
   let equipment = null;
-  if (/\bgym\b|machines?|barbell|cable/.test(t)) equipment = 'gym';
-  else if (/dumb+ ?bells?|\bdbs?\b|\bweights\b|kettlebell/.test(t)) equipment = 'dumbbells';
-  else if (/\bbands?\b|resistance band/.test(t)) equipment = 'bands';
-  else if (/no equipment|nothing|body ?weight|no weights|\bhome\b|hotel|\bpark\b|outside|dorm/.test(t)) equipment = 'bodyweight';
+  if (NO_KIT.test(t)) equipment = 'bodyweight'; // "no weights" first, so "weights" does not mean dumbbells
+  else if (/\bgym\b|machines?|barbell|cable|健身房/.test(t)) equipment = 'gym';
+  else if (/dumb+ ?bells?|\bdbs?\b|\bweights\b|kettlebell|哑铃|壶铃/.test(t)) equipment = 'dumbbells';
+  else if (/\bbands?\b|resistance band|弹力带|阻力带/.test(t)) equipment = 'bands';
+  else if (HOME.test(t) || AWAY.test(t)) equipment = 'bodyweight';
 
   let focus = null;
   if (/full|total|whole[ -]?body|everything|all over/.test(t)) focus = 'full';
@@ -251,6 +262,7 @@ export function humanDose(dose) {
 function formatWorkout(w, assumedEquipment, url) {
   const lines = [
     `🏋️‍♀️ ${w.minutes}-min ${FOCUS_LABEL[w.focus]} workout (${EQUIPMENT_LABEL[w.equipment]}, level ${w.level})`,
+    ...(w.homeKit ? [`Using your ${KIT_LABEL[w.equipment]} 🏠 No ${KIT_LABEL[w.equipment]} today? Reply NO WEIGHTS and I'll swap.`] : []),
     ...(w.goal ? [`🎯 Goal: ${GOALS[w.goal].label}`] : []),
     'Warm up 3 min: march in place + arm circles.',
     ...w.exercises.map((e, i) => `${i + 1}. ${e.name}: ${humanDose(e.dose)}${infoFor(e.name) ? ` (${infoFor(e.name).cue})` : ''}`),
@@ -305,7 +317,7 @@ const DIET_Q =
 const WELCOME =
   "Hi! I'm your Iron Women coach 💪\n" +
   'How much time do you have today, and where will you train?\n' +
-  'For example: "20 min at home, no equipment" or "45 min at the gym"';
+  'For example: "20 min at home, no equipment", "30 min, small dumbbells" or "45 min at the gym"';
 
 const ZH_NUM = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7 };
 
@@ -610,6 +622,7 @@ function settingsMessage(state, tz) {
     `6️⃣ Show calories: ${p.hideNumbers ? 'off' : 'on'}`,
     `🌐 Language: ${state.lang === 'zh' ? 'Chinese (text English to switch)' : 'English (text 中文 for Chinese)'}`,
     `🏃 Moves: ${describeMovePrefs(state.moves) || 'no preferences yet'} (say "no lunges", "bad knees", "I love squats" or CLEAR MOVES)`,
+    `🏠 At home: ${state.homeKit ? `${KIT_LABEL[state.homeKit]} (say "I don't have ${KIT_LABEL[state.homeKit]} anymore" to change)` : 'no equipment (say "I have dumbbells" or "I have bands")'}`,
     'DELETE MY DATA erases your height, weight and age. STOP turns everything off.',
   ].join('\n');
 }
@@ -1340,6 +1353,24 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     return out('stats', `Streak: ${plural(state.streak, 'day')} 🔥 · Workouts: ${state.total}${weekLine(state, today)} · Level ${state.level}/5\nText DASHBOARD for your charts: today, week, month and trend.`);
   }
 
+  // "I don't have dumbbells anymore": forget the home kit.
+  if (state.homeKit && /\b(?:don'?t|do not) have (?:my |any )?(?:dumbbells|weights|bands|equipment)(?: anymore| any more)?\b|\bno longer have\b|\bsold my\b|\bforget my (?:dumbbells|weights|bands|equipment)\b|不再有|已经没有(?:哑铃|器械|弹力带)/.test(t)) {
+    const had = KIT_LABEL[state.homeKit];
+    delete state.homeKit;
+    return out('home_kit', `Got it, no more ${had} at home. Workouts at home are no equipment now. Say "I have dumbbells" anytime to change it.`);
+  }
+  // "NO WEIGHTS" right after a workout: the same workout without equipment, this time only.
+  if (/^(?:no weights|no dumbbells|no bands|no equipment(?: today)?|without (?:weights|equipment)|bodyweight(?: only)?|没(?:有)?(?:器械|哑铃)|徒手)[.!]?$/.test(t) && state.active && state.active.equipment !== 'bodyweight') {
+    const a = state.active;
+    const workout = buildWorkout({ minutes: a.minutes, equipment: 'bodyweight', focus: a.focus, level: a.level, seed: state.total, goal: a.goal, prefs: state.moves });
+    if (workoutId) workout.id = workoutId;
+    workout.restSec = (GOALS[workout.goal] ?? GOALS.health).restSec;
+    state.active = workout;
+    state.lastWorkout = { minutes: workout.minutes, equipment: workout.equipment, focus: workout.focus };
+    const keep = state.homeKit ? ` I still remember your ${KIT_LABEL[state.homeKit]} for next time.` : '';
+    return out('plan', `No problem, here it is with no equipment.${keep}\n\n` + formatWorkout(workout, false, workoutId && workoutUrl ? workoutUrl(workoutId) : null));
+  }
+
   if (/^(too easy|too hard|easier|harder)$/.test(t)) {
     const before = state.level, dir = feedbackOf(t);
     state.level = Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, state.level + dir));
@@ -1348,15 +1379,24 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
 
   if (asksWorkout || state.pending) {
     const minutes = req.minutes ?? null;
-    const equipment = req.equipment ?? state.pending?.equipment ?? null;
+    const where = parsePlace(t);
+    let equipment = req.equipment ?? state.pending?.equipment ?? null;
+    let homeKit = Boolean(state.pending?.homeKit);
+    // She named dumbbells or bands (not on a trip): that is what she has at home from now on.
+    if ((req.equipment === 'dumbbells' || req.equipment === 'bands') && where.place !== 'away') state.homeKit = req.equipment;
+    // At home, or no place said: use her home kit. "No weights", a hotel or a park: bodyweight, this time only.
+    if (state.homeKit && !where.noKit && where.place !== 'away' && !state.pending?.equipment &&
+        (req.equipment == null || (req.equipment === 'bodyweight' && where.place === 'home'))) {
+      equipment = state.homeKit; homeKit = true;
+    }
     const focus = req.focus ?? state.pending?.focus ?? null;
     if (minutes == null) {
       if (!asksWorkout) return out('unknown', HELP);
-      state.pending = { equipment, focus };
+      state.pending = { equipment, focus, ...(homeKit ? { homeKit } : {}) };
       return out('ask_minutes', 'How many minutes do you have? (10 to 90)');
     }
     if (minutes < 10) {
-      state.pending = { equipment, focus };
+      state.pending = { equipment, focus, ...(homeKit ? { homeKit } : {}) };
       return out('too_short', 'Even 10 minutes counts! Can you do 10? Reply with your minutes (10 to 90).');
     }
     const capped = Math.min(minutes, 90);
@@ -1371,6 +1411,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       prefs: state.moves,
     });
     state.pending = null;
+    if (homeKit) workout.homeKit = true;
     if (workoutId) workout.id = workoutId;
     workout.restSec = (GOALS[workout.goal] ?? GOALS.health).restSec;
     state.active = workout;

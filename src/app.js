@@ -113,6 +113,7 @@ export function suggestionsFor(intent, state) {
       { label: 'I finished it 💪', text: 'done' },
       { label: 'Finished, too easy', text: 'done, too easy' },
       { label: 'Finished, too hard', text: 'done, too hard' },
+      ...(state?.active && state.active.equipment !== 'bodyweight' && state.active.equipment !== 'gym' ? [{ label: 'No equipment today', text: 'no weights' }] : []),
       ...(state?.moves?.avoid?.includes('knees') ? [] : [{ label: '🦵 Bad knees', text: 'bad knees' }]),
     ];
   }
