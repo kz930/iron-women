@@ -508,3 +508,11 @@ test('Chinese body parts pick the day', () => {
   assert.match(day('核心 20分钟'), /Core/);
   assert.match(day('全身 20分钟'), /Full-body/);
 });
+
+test('height/weight question: a message with no numbers is answered, numbers still count', () => {
+  const after = (text) => { const say = chat(); say('settings'); say('2'); return say(text); };
+  assert.equal(after('undo').intent, 'eatlog_undo');
+  assert.equal(after('stats').intent, 'stats');
+  assert.equal(after('165 cm, 60 kg, 25').intent, 'body_saved');
+  assert.equal(after('skip').intent, 'onboard_skipped');
+});

@@ -1163,6 +1163,11 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     /^(i (have|had|ate|got|just had)|my period|period|workout \d)\b|^(我有|吃了|早饭|早餐|午饭|午餐|晚饭|晚餐)/.test(t))) {
     state.onboarding = null; delete state.styleOnly; delete state.styleThenMeals;
   }
+  // The height/weight question is open, but she wrote something with no numbers ("undo", a question): answer that instead.
+  // Text CALORIES brings the question back. Chinese numbers like 一米六 still count as an answer.
+  if (state.onboarding === 'body' && !/\d|[一二三四五六七八九十百]|^skip\b|^(no|nope|不|算了)/.test(t)) {
+    state.onboarding = null; delete state.bodyOnly; delete state.bodyDraft;
+  }
   const inSetup = ['body', 'pace', 'diet', 'style', 'reminders'].includes(state.onboarding);
   if (!inSetup) {
     const daily = handleReminderCommands(state, t, { now, tz, mealId, mealUrl });

@@ -30,7 +30,7 @@ FOOD
 - "I have <ingredients>" : dinner ideas from her fridge
 - "grocery list"
 BODY
-- "my period started <dec 3|yesterday|3 days ago>" / "period ended <yesterday|today|dec 8>" / "cycle" / "cycle off"
+- "my period started <today|dec 3|yesterday|3 days ago>" (来了, 来月经了, started with no day: today) / "period ended <yesterday|today|dec 8>" / "cycle" / "cycle off"
 - "bad knees" / "bad back" / "no jumping" / "no <move>" / "I love <move>" / "moves" / "clear moves"
 - "calories" : her daily calorie target
 REMINDERS
@@ -60,7 +60,8 @@ export function shouldUnderstand(text, state) {
 export function couldUnderstand(text, state) {
   const t = String(text ?? '').trim();
   if (!t || t === '[photo]' || t.length > 500) return false;
-  if (state?.onboarding) return false;
+  // During setup, answers go to the rules. A message with no numbers during the height/weight question is not an answer.
+  if (state?.onboarding && !(state.onboarding === 'body' && !/\d|[一二三四五六七八九十百]|^skip\b/i.test(t))) return false;
   if (state?.food?.pendingAdd?.length) return false; // a yes/no question is open
   if (/^[\d\s,.]+$/.test(t)) return false; // picking an option
   return true;
@@ -146,7 +147,7 @@ export const LANG_REPLY = {
 
 const ZH_SYSTEM = `Translate each text message from a fitness coach into natural Simplified Chinese, the way a friend texts. Keep it short.
 Keep exactly as they are: links, numbers, units like cal, g, min, kg, emoji, line breaks, bullets and numbering.
-Keep UPPERCASE commands in English (DONE, UNDO, MEALS, STATS, DASHBOARD, SETTINGS, SKIP, STOP, NO WORKOUT REMINDER). Translate example replies in quotes into natural Chinese she could send, like "30 min at home" -> "在家30分钟". Never repeat a phrase in brackets. Keep link markers like [[L0]] exactly as they are, in the same place.
+Keep UPPERCASE commands in English (DONE, UNDO, MEALS, STATS, DASHBOARD, SETTINGS, SKIP, STOP, NO WORKOUT REMINDER). Translate example replies in quotes into natural Chinese she could send, like "30 min at home" -> "在家30分钟". Never repeat a phrase in brackets. Keep markers like [[L0]] (links) and [[C0]] (commands she can text) exactly as they are, once each.
 Food and exercise names: translate them, unless already Chinese. Keep Chinese words exactly as they are. The coach's name is 钢铁女人 (never 铁娘子).
 Reply with JSON only: {"messages":["...", "..."]}, one for each message, same order.`;
 
@@ -177,16 +178,23 @@ export async function toChinese({ fetchImpl, baseUrl, apiKey, model, replies }) 
 async function translateOnce({ fetchImpl, baseUrl, apiKey, model, todo }) {
   // Links go to the model as [[L0]], [[L1]]... so it cannot change them; they are put back after.
   const links = [];
-  const hide = (m) => m.replace(/https?:\/\/[^\s)]+/g, (u) => `[[L${links.push(u) - 1}]]`);
+  // UPPERCASE commands (DONE, NO WORKOUT REMINDER) go as [[C0]], [[C1]]... the same way, so they stay in English.
+  const cmdList = [];
+  const hide = (m) => m.replace(/https?:\/\/[^\s)]+/g, (u) => `[[L${links.push(u) - 1}]]`)
+    .replace(/\b[A-Z]{2,}(?: [A-Z]{2,})*\b/g, (c) => `[[C${cmdList.push(c) - 1}]]`);
+  const sentIn = todo.map((m) => hide(withChineseMoveNames(m)));
   const res = await nebiusChat({
     fetchImpl, baseUrl, apiKey, model, maxTokens: 1800, temperature: 0.2, timeoutMs: 12000,
-    messages: [{ role: 'system', content: ZH_SYSTEM }, { role: 'user', content: JSON.stringify({ messages: todo.map((m) => hide(withChineseMoveNames(m))) }) }],
+    messages: [{ role: 'system', content: ZH_SYSTEM }, { role: 'user', content: JSON.stringify({ messages: sentIn }) }],
   });
   if (!res.ok) return null;
   try {
     const json = JSON.parse(res.text.slice(res.text.indexOf('{'), res.text.lastIndexOf('}') + 1));
     if (!Array.isArray(json.messages) || json.messages.length !== todo.length || json.messages.some((m) => typeof m !== 'string' || !m.trim())) return null;
-    const out = json.messages.map((m) => m.replace(/\[\[\s*L(\d+)\s*\]\]/g, (k, i) => links[i] ?? k));
+    // Commands must survive: each [[C]] marker comes back exactly once, and no new UPPERCASE word is made up (a STOP would turn everything off).
+    const marks = (m) => (m.match(/\[\[\s*C\d+\s*\]\]/g) ?? []).map((k) => k.replace(/\s/g, '')).sort().join();
+    if (json.messages.some((m, i) => marks(m) !== marks(sentIn[i]) || /\b[A-Z]{2,}\b/.test(m.replace(/\[\[[^\]]*\]\]/g, '')))) return null;
+    const out = json.messages.map((m) => m.replace(/\[\[\s*L(\d+)\s*\]\]/g, (k, i) => links[i] ?? k).replace(/\[\[\s*C(\d+)\s*\]\]/g, (k, i) => cmdList[i] ?? k));
     // Links must survive the translation; if one went missing, send the English.
     for (let i = 0; i < todo.length; i++) {
       for (const url of todo[i].match(/https?:\/\/\S+/g) ?? []) if (!out[i].includes(url.replace(/[).,]+$/, ''))) return null;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shouldUnderstand, parseRoute } from '../src/understand.js';
+import { shouldUnderstand, couldUnderstand, parseRoute } from '../src/understand.js';
 import { createApp, configFromEnv } from '../src/app.js';
 import { Store } from '../src/store.js';
 
@@ -64,7 +64,9 @@ test('daily check-ins go out in Chinese for someone who writes Chinese', async (
   const config = { ...configFromEnv({ NEBIUS_API_KEY: 'k', NEBIUS_MODEL_ID: 'm' }), personHashSecret: 'x' };
   const fetchImpl = async (url, opts) => {
     const b = JSON.parse(opts.body);
-    const content = /Simplified Chinese/.test(b.messages[0].content) ? '{"messages":["该运动啦 💪"]}' : '{"chat":true}';
+    const keep = (m) => ' ' + (m.match(/\[\[[LC]\d+\]\]/g) ?? []).join(' '); // a good translator keeps the markers
+    const content = /Simplified Chinese/.test(b.messages[0].content)
+      ? JSON.stringify({ messages: JSON.parse(b.messages[1].content).messages.map((m) => '该运动啦 💪' + keep(m)) }) : '{"chat":true}';
     return { ok: true, json: async () => ({ choices: [{ message: { content } }] }) };
   };
   const store = new Store(null);
@@ -73,7 +75,7 @@ test('daily check-ins go out in Chinese for someone who writes Chinese', async (
   store.setChat('linq:c1', { lang: 'zh', lastSeen: '2026-12-13', reminders: { on: true, workout: 600, tz: 'America/Los_Angeles' }, days: {} });
   const sent = await app.runSchedule();
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].text, '该运动啦 💪');
+  assert.match(sent[0].text, /^该运动啦 💪/);
   store.setChat('linq:c2', { lang: 'en', lastSeen: '2026-12-13', reminders: { on: true, workout: 600, tz: 'America/Los_Angeles' }, days: {} });
   const en = await app.runSchedule();
   assert.doesNotMatch(en.find((x) => x.key === 'linq:c2').text, /该运动/);
@@ -271,4 +273,27 @@ test('translation: links are hidden from the model and put back, so a changed li
   const out = await toChinese({ fetchImpl, baseUrl: 'https://x/v1', apiKey: 'k', model: 'm', replies: ['Timer: https://iron.example/w/abc_1'] });
   assert.doesNotMatch(sent, /iron\.example/);
   assert.equal(out[0], '中文 计时器: https://iron.example/w/abc_1');
+});
+
+test('translation keeps commands: none dropped, none made up', async () => {
+  const { toChinese } = await import('../src/understand.js');
+  const reply = (fn) => async (url, opts) => {
+    const msgs = JSON.parse(JSON.parse(opts.body).messages[1].content).messages;
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ messages: msgs.map(fn) }) } }] }), { status: 200 });
+  };
+  const en = ['Got it 💪 Text NO WORKOUT REMINDER to stop, or STRETCH for an easy day.'];
+  let sent = '';
+  const good = await toChinese({ fetchImpl: reply((m) => { sent = m; return m.replace('Got it', '收到').replace(' to stop, or ', ' 停止提醒，或 ').replace(' for an easy day.', ' 轻松一天。'); }), baseUrl: 'https://x/v1', apiKey: 'k', model: 'm', replies: en });
+  assert.doesNotMatch(sent, /NO WORKOUT|STRETCH/, 'commands are hidden from the model');
+  assert.equal(good[0], '收到 💪 Text NO WORKOUT REMINDER 停止提醒，或 STRETCH 轻松一天。');
+  const madeUp = await toChinese({ fetchImpl: reply((m) => m + ' 回复 STOP 停止'), baseUrl: 'https://x/v1', apiKey: 'k', model: 'm', replies: en });
+  assert.equal(madeUp, null, 'an added STOP sends the English instead');
+  const dropped = await toChinese({ fetchImpl: reply(() => '收到'), baseUrl: 'https://x/v1', apiKey: 'k', model: 'm', replies: en });
+  assert.equal(dropped, null);
+});
+
+test('during the height/weight question, a message with no numbers can reach the model', () => {
+  assert.equal(couldUnderstand('can I do this workout if I am pregnant?', { onboarding: 'body' }), true);
+  assert.equal(couldUnderstand('165 cm, 60 kg, 25', { onboarding: 'body' }), false);
+  assert.equal(couldUnderstand('Thai', { onboarding: 'style' }), false);
 });
