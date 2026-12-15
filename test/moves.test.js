@@ -104,7 +104,7 @@ test('DASHBOARD sends a private link; NEW LINK replaces it; the page data follow
 test('a sample workout during setup, then setup carries on where it was', () => {
   let state = null;
   const say = (text) => { const r = handle(state, text, { now: NOW }); state = r.state; return r; };
-  say('hi');
+  say('goals');
   assert.match(say('1').replies[0], /Reply SAMPLE/);
   const sample = say('sample workout');
   assert.equal(sample.intent, 'plan');

@@ -91,7 +91,7 @@ test('the hint stops after two workouts, and setup ends with the hint and a cycl
 
   let state = null;
   const r = (text) => { const o = handle(state, text, { now: NOW }); state = o.state; return o; };
-  r('hi'); r('1'); r('2'); r('3'); r('skip'); r('skip');
+  r('goals'); r('1'); r('2'); r('3'); r('skip'); r('skip');
   const done = r('2');
   assert.equal(done.intent, 'onboard_done');
   assert.match(done.replies.join('\n'), /Tell me anytime what you love or want to avoid/);
@@ -101,7 +101,7 @@ test('the hint stops after two workouts, and setup ends with the hint and a cycl
 test('a move preference during setup is saved and the setup question is asked again', () => {
   let state = null;
   const r = (text) => { const o = handle(state, text, { now: NOW }); state = o.state; return o; };
-  r('hi');
+  r('goals');
   const k = r('bad knees');
   assert.equal(k.intent, 'moves');
   assert.match(k.replies.join('\n'), /What's your main goal\?/);

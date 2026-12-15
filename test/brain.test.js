@@ -99,8 +99,8 @@ test('STOP opts out and stays quiet until START', () => {
 
 test('onboarding: goal, experience and days shape the workout and the weekly count', () => {
   const say = chat();
-  const w = say('Hi');
-  assert.equal(w.intent, 'welcome');
+  const w = say('goals');
+  assert.equal(w.intent, 'onboard_goal');
   assert.match(w.replies[0], /main goal/);
 
   assert.equal(say('2').intent, 'onboard_experience');
@@ -138,7 +138,7 @@ test('onboarding: beginner who wants to lose fat starts at level 1 with a cardio
 
 test('onboarding failure: a wrong answer repeats the question without moving on', () => {
   const say = chat();
-  say('hi');
+  say('goals');
   const r = say('7');
   assert.equal(r.intent, 'onboard_retry');
   assert.match(r.replies[0], /Please reply 1, 2, 3 or 4/);
@@ -147,7 +147,7 @@ test('onboarding failure: a wrong answer repeats the question without moving on'
 
 test('onboarding can be skipped, and a workout request jumps straight to a workout', () => {
   const say = chat();
-  say('hi');
+  say('goals');
   assert.equal(say('skip').intent, 'onboard_skipped');
   assert.equal(say('hi').intent, 'welcome_back'); // does not ask the questions again
 
@@ -158,7 +158,7 @@ test('onboarding can be skipped, and a workout request jumps straight to a worko
   assert.equal(plan.state.onboarding, null);
 
   const say3 = chat();
-  say3('hi');
+  say3('goals');
   say3('skip');
   assert.equal(say3('goals').intent, 'onboard_goal'); // can set goals later
 });
@@ -202,4 +202,47 @@ test('body parts map to the right day: back is pulling, chest/arms is pushing, w
     assert.ok(back >= 4, `seed ${seed}: only ${back} back moves`);
     assert.ok(!w.exercises.some((e) => /push-ups|dips/i.test(e.name)), 'no pushing moves on back day');
   }
+});
+
+test('first chat: hello asks only time and place; goals come right after the first DONE', () => {
+  const say = chat();
+  const w = say('hi');
+  assert.equal(w.intent, 'welcome');
+  assert.match(w.replies[0], /How much time do you have today/);
+  assert.doesNotMatch(w.replies[0], /main goal/);
+
+  const plan = say('20 min at home, no equipment');
+  assert.equal(plan.intent, 'plan');
+
+  const done = say('done');
+  assert.equal(done.intent, 'log');
+  assert.match(done.replies[0], /Logged![\s\S]*What's your main goal\?/);
+  assert.equal(done.state.onboarding, 'goal');
+
+  assert.equal(say('2').intent, 'onboard_experience');
+  assert.equal(say('2').intent, 'onboard_days');
+  assert.equal(say('3').intent, 'onboard_body');
+  assert.equal(say('skip').state.profile.goal, 'muscle');
+});
+
+test('first chat: a goal answer right after hello still starts the setup', () => {
+  const say = chat();
+  say('hi');
+  const r = say('I want to lose weight');
+  assert.equal(r.intent, 'onboard_experience');
+  assert.equal(r.state.profile.goal, 'fat_loss');
+});
+
+test('first chat: the goal question comes once, not again after the second workout', () => {
+  const say = chat();
+  say('hi'); say('20 min at home'); say('done');
+  assert.equal(say('skip').intent, 'onboard_skipped');
+  say('20 min at home', day2);
+  assert.doesNotMatch(say('done', day2).replies[0], /main goal/);
+});
+
+test('first chat: after a real workout, setup does not offer a sample workout', () => {
+  const say = chat();
+  say('hi'); say('20 min at home'); say('done');
+  assert.doesNotMatch(say('2').replies[0], /SAMPLE/);
 });

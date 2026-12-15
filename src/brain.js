@@ -301,10 +301,11 @@ const DIET_Q =
   'Also optional: any food needs?\n1️⃣ I eat everything\n2️⃣ Vegetarian\n3️⃣ Vegan\n4️⃣ Pescatarian (fish, no meat)\n' +
   'Or tell me allergies, like "no peanuts" or "allergic to eggs". Reply SKIP to skip.';
 
+// First hello: only what a workout needs (time and place). Goals come after her first DONE.
 const WELCOME =
   "Hi! I'm your Iron Women coach 💪\n" +
-  'A few quick questions so your workouts and meals fit you (the last few are optional). Reply with a number, or text SKIP.\n\n' +
-  GOAL_Q;
+  'How much time do you have today, and where will you train?\n' +
+  'For example: "20 min at home, no equipment" or "45 min at the gym"';
 
 const ZH_NUM = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7 };
 
@@ -998,7 +999,8 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
 
   if (/^(start|hi|hello|hey|begin)\b/.test(t) && !asksWorkout) {
     if (!state.profile) {
-      state.onboarding = 'goal';
+      state.onboarding = null;
+      state.resumeSetup = 'goal'; // asked right after her first DONE
       return out('welcome', WELCOME);
     }
     return out('welcome_back', 'Welcome back 💪 ' + ASK_WORKOUT);
@@ -1087,6 +1089,10 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
   }
 
   // While answering the body or food questions, those answers are not food requests.
+  // Right after the first hello she may answer with her goal anyway ("I want to lose weight"): take it and carry on with setup.
+  if (!state.onboarding && state.resumeSetup === 'goal' && !state.profile && !state.active && !asksWorkout && parseGoal(t)) {
+    state.onboarding = 'goal'; delete state.resumeSetup;
+  }
   const food = ['diet', 'pace', 'style', 'reminders'].includes(state.onboarding) || (state.onboarding === 'body' && /\d/.test(t)) ? null : handleFood(state, t, now, { mealId, mealUrl, listUrl, askStyle: true, tz });
   if (food) return out(food.intent, food.text);
 
@@ -1237,7 +1243,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       if (state.profile?.goal !== goal && state.profile) { delete state.profile.pace; delete state.profile.goalKg; }
       state.profile = { ...state.profile, goal, skipped: false };
       state.onboarding = 'experience';
-      return out('onboard_experience', `Got it: ${GOALS[goal].label.toLowerCase()} 🎯\n` + EXPERIENCE_Q + '\n(Want to see a workout first? Reply SAMPLE.)');
+      return out('onboard_experience', `Got it: ${GOALS[goal].label.toLowerCase()} 🎯\n` + EXPERIENCE_Q + (state.total ? '' : '\n(Want to see a workout first? Reply SAMPLE.)'));
     } else if (state.onboarding === 'experience') {
       const experience = parseExperience(t);
       if (!experience) return out('onboard_retry', 'Please reply 1, 2 or 3.\n' + EXPERIENCE_Q);
@@ -1286,7 +1292,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     if (resume) { state.onboarding = resume; delete state.resumeSetup; }
     const SETUP_AGAIN = { goal: GOAL_Q, experience: EXPERIENCE_Q, days: DAYS_Q };
     return out('log', `✅ Logged! Streak: ${plural(state.streak, 'day')} 🔥 · Workouts: ${state.total}${weekLine(state, today)}\n${next}` +
-      (resume ? `\n\nNow a couple of quick questions so the next ones fit you:\n${SETUP_AGAIN[resume]}` : ''));
+      (resume ? `\n\nNow a few quick questions so the next ones fit you (text SKIP anytime):\n${SETUP_AGAIN[resume]}` : ''));
   }
 
   // "I want to sleep", "maybe jog tomorrow", "not now", "晚安": no workout now. Don't push; offer a nudge for later.

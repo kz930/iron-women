@@ -34,7 +34,7 @@ test('targets: Mifflin-St Jeor, gentle deficit, never too low, no target under 1
 
 test('onboarding asks body numbers and food needs; both can be skipped, and partial answers are completed', () => {
   const say = chat();
-  say('hi'); say('1'); say('2');
+  say('goals'); say('1'); say('2');
   assert.equal(say('3').intent, 'onboard_body');
   assert.equal(say('165 cm and 60 kg').intent, 'body_partial');
   const pace = say('25');
@@ -62,7 +62,7 @@ test('onboarding asks body numbers and food needs; both can be skipped, and part
   assert.equal(say('show calories').state.profile.targets, undefined);
 
   const skipper = chat();
-  skipper('hi'); skipper('4'); skipper('1'); skipper('2');
+  skipper('goals'); skipper('4'); skipper('1'); skipper('2');
   assert.equal(skipper('skip').intent, 'onboard_diet');
   assert.equal(skipper('skip').intent, 'onboard_reminders');
   const end = skipper('skip');
@@ -87,7 +87,7 @@ test('body numbers never reach the public live feed', async () => {
     const r = await app.linqWebhook(Buffer.from(body), headers);
     await r.work;
   };
-  for (const t of ['hi', '2', '2', '3', '170 cm, 70 kg, 28']) await send(t);
+  for (const t of ['goals', '2', '2', '3', '170 cm, 70 kg, 28']) await send(t);
   const feed = JSON.stringify(store.lastTurns(10));
   assert.doesNotMatch(feed, /170|70 kg|calories/);
   assert.match(feed, /\[private: body info\]/);
@@ -109,12 +109,12 @@ test('pace, goal weight and your own calorie goal', async () => {
   assert.equal(parseCustomKcal('calories update'), null);
 
   const say = chat();
-  say('hi'); say('1'); say('2'); say('3');
+  say('goals'); say('1'); say('2'); say('3');
   assert.equal(say('168 cm, 68 kg, 25').intent, 'onboard_pace');
   const saved = say('2, goal 62 kg');
   assert.match(saved.text, /steady pace/);
   assert.match(saved.text, /62 kg in roughly 15 weeks/);
-  const goalTooLow = chat(); goalTooLow('hi'); goalTooLow('1'); goalTooLow('2'); goalTooLow('3'); goalTooLow('168 cm, 68 kg, 25');
+  const goalTooLow = chat(); goalTooLow('goals'); goalTooLow('1'); goalTooLow('2'); goalTooLow('3'); goalTooLow('168 cm, 68 kg, 25');
   assert.match(goalTooLow('2, goal 45 kg').text, /under a healthy weight/);
   assert.match(say('my calories 1000').text, /can't set it below 1,200/);
   const mine = say('my calories 1600');
