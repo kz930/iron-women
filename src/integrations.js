@@ -53,7 +53,7 @@ export async function askCoach({ fetchImpl, baseUrl, apiKey, model, text }) {
 const MADE_UP = /\b(?:i(?:'ve| have)? (?:worked|coached|trained|helped|seen) (?:with )?(?:so many |many |lots of |countless |hundreds of )?(?:women|clients|people|ladies)|my (?:clients|students|years of)|(?:i'?m|i am) (?:a )?(?:real )?(?:person|human)|no bots?)\b/i;
 export function honest(text) {
   if (!text) return text;
-  const kept = text.split(/(?<=[.!?])\s+/).filter((s) => !MADE_UP.test(s));
+  const kept = text.split(/(?<=[.!?])\s+/).filter((s) => !MADE_UP.test(s.replace(/[’‘]/g, "'")));
   return kept.length ? kept.join(' ') : null;
 }
 

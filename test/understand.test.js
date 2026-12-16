@@ -338,3 +338,8 @@ test('coach chat never claims a human past or being a person', async () => {
   assert.equal(honest("Never too late. I've worked with women in their 50s who loved it. What time works?"), 'Never too late. What time works?');
   assert.equal(honest("Yes, I'm a real person."), null);
 });
+
+test('the honesty filter also catches curly apostrophes', async () => {
+  const { honest } = await import('../src/integrations.js');
+  assert.equal(honest('Not at all. I’ve worked with women in their 50s. What time works?'), 'Not at all. What time works?');
+});
