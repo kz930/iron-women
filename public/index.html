@@ -95,6 +95,12 @@
   .cmds h3 { margin:0 0 10px; font-size:1.02rem; }
   .cmds ul { list-style:none; margin:0; padding:0; }
   .cmds li { font-size:.92rem; color:var(--muted); margin:8px 0; }
+  .lead-sm { color:var(--muted); margin:-4px 0 16px; }
+  .allcmds { margin-top:16px; }
+  .allcmds > summary { cursor:pointer; font-weight:700; color:var(--accent-dark); padding:10px 0; list-style:none; }
+  .allcmds > summary::-webkit-details-marker { display:none; }
+  .allcmds > summary::after { content:' ▾'; }
+  .allcmds[open] > summary::after { content:' ▴'; }
   .cmds code { font-family:inherit; font-weight:700; color:var(--accent-dark); background:var(--accent-soft); border-radius:7px; padding:2px 8px; white-space:nowrap; }
   .tip { color:var(--muted); font-size:.92rem; margin:16px 0 0; }
   .sendto { display:inline-flex; align-items:center; gap:10px; flex-wrap:wrap; background:var(--card); border:1px solid var(--line); border-radius:999px; padding:6px 6px 6px 16px; margin:0 0 22px; font-weight:600; }
@@ -260,103 +266,133 @@ Saved as breakfast</div>
 
   <section class="block" id="commands">
     <p class="kicker">Cheat sheet</p>
-    <h2>Everything you can text</h2>
+    <h2>Just text like you talk</h2>
+    <p class="lead-sm">No commands to remember. Say it your way, and it figures it out. Try one of these:</p>
     <div class="sendto">Text any of these to <strong>{{NUMBER}}</strong> <button type="button" class="iconbtn copy" data-num="{{NUMBER_RAW}}" title="Copy number" aria-label="Copy number"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button></div>
     <div class="cmds">
       <div>
-        <h3>Workouts</h3>
+        <h3>Train</h3>
         <ul>
-          <li><code>30 min at home, legs</code> a workout for your time and place</li>
-          <li><code>20 min, dumbbells</code> or <code>45 min at the gym</code></li>
-          <li><code>DONE</code> log it. Add <code>too easy</code> or <code>too hard</code> and see what changes next time</li>
-          <li><code>ran 30 min</code>, <code>ran a half marathon</code>, <code>swam 20 laps</code>, <code>played pickleball for an hour</code>, <code>cleaned the house for an hour</code> or <code>did 50 push-ups</code> log a workout you did on your own. Add <code>yesterday</code> to log it on yesterday. <code>UNDO</code> to remove it</li>
-          <li><code>how many calories did I burn?</code> what today's workouts burned</li>
-          <li><code>next workout</code> let it pick what to train next. Ask <code>what's a good 4-day split?</code> for a simple week</li>
-          <li><code>how do I do a wall sit?</code> the steps, the common mistake and a demo video for any move</li>
-          <li><code>make it shorter</code>, <code>make it 20</code>, <code>harder</code>, <code>swap 2</code> or <code>legs</code> change today's workout</li>
-          <li><code>I don't have a leg press</code>, <code>I'm at the park</code> or <code>at the gym</code> fit today's workout to where you are</li>
-          <li><code>I'm bored</code> or <code>something different</code> new moves for the same time and place</li>
-          <li><code>I'm new to working out</code> or <code>I'm 55 and just starting</code> start at the easiest level</li>
-          <li><code>quiet workout</code> no jumping, for apartments and sleeping babies</li>
-          <li><code>SAMPLE</code> see a workout during setup</li>
-          <li><code>SKIP</code> a rest day</li>
-          <li><code>STRETCH</code> or <code>20 min yoga</code> a yoga &amp; stretch session with a timer</li>
-          <li><code>WARM UP</code> or <code>COOL DOWN</code> 3 minutes for today's body part</li>
-          <li><code>NO WEIGHTS</code> today's workout without equipment</li>
+          <li><code>20 min at home</code></li>
+          <li><code>45 min at the gym, legs</code></li>
+          <li><code>DONE</code> then <code>too easy</code></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Eat</h3>
+        <ul>
+          <li><code>MEALS</code></li>
+          <li><code>I had a burrito for lunch</code></li>
+          <li><code>I have eggs and spinach</code></li>
         </ul>
       </div>
       <div>
         <h3>Your body</h3>
         <ul>
-          <li><code>CYCLE</code> fit workouts and food to your period</li>
-          <li><code>my period started Dec 3</code> set your cycle</li>
-          <li><code>period ended</code> or <code>period stopped yesterday</code> so it learns how long yours lasts</li>
-          <li><code>CYCLE OFF</code> stop and delete your dates</li>
-          <li><code>bad knees</code>, <code>sore shoulder</code> or <code>no jumping</code> leave those moves out of every workout (knees, back, shoulders, neck, hips, ankles, wrists)</li>
-          <li><code>weak knees</code> or <code>my back is weak</code> add a gentle move that builds them up</li>
-          <li><code>I want stronger legs</code>, <code>toned arms</code> or <code>a bigger butt</code> add an extra move for them in every workout</li>
-          <li><code>my knees are fine now</code> bring those moves back</li>
-          <li><code>I'm pregnant</code> or <code>I just had a baby</code> safer workouts, with a reminder to check with your doctor first</li>
-          <li><code>so sore from yesterday</code> a gentle day instead of a hard one</li>
-          <li><code>no floor work</code> only moves done standing, for an office or a small space</li>
-          <li><code>I have asthma</code>, <code>a herniated disc</code>, <code>endometriosis</code> or <code>I'm anemic</code> a safety tip for your condition, with a reminder to check with your doctor</li>
-          <li><code>I love running</code> get more of what you enjoy</li>
-          <li><code>MOVES</code> see the moves you skip or love. <code>CLEAR MOVES</code> forget them all</li>
-        </ul>
-      </div>
-      <div>
-        <h3>Food</h3>
-        <ul>
-          <li><code>MEALS</code> a day of meals for your goal</li>
-          <li><code>GROCERY LIST</code> a shopping list for those meals</li>
-          <li><code>I have chicken, rice and spinach</code> 3 dinner ideas</li>
-          <li><code>I had a burrito for lunch</code> log what you ate. <code>UNDO</code> to remove it. <code>last night</code> logs it on yesterday</li>
-          <li><code>no peanuts</code>, <code>vegetarian but I eat fish</code>, <code>halal</code>, <code>kosher</code>, <code>gluten free</code> or <code>lactose intolerant</code> food needs. <code>not vegan anymore</code> to change it</li>
-          <li><code>what should I eat after a workout?</code>, <code>how do I eat more protein?</code> or <code>I only have a microwave</code> quick food answers</li>
-          <li><code>a high protein vegan dinner</code>, <code>vegan breakfast ideas</code> or <code>dinner under 500 calories</code> 3 ideas that fit, without changing your settings</li>
-          <li><code>I had a whole pizza</code> or <code>a sleeve of cookies</code> counts it for you, no judgment</li>
-          <li><code>ran 3 miles and had a smoothie after</code> logs the workout and the food in one text</li>
-        </ul>
-      </div>
-      <div>
-        <h3>Reminders</h3>
-        <ul>
-          <li><code>WORKOUT 6pm</code> a daily nudge to move (quiet if you already did)</li>
-          <li><code>MORNING 7:30</code> today's meals and a plan</li>
-          <li><code>SUMMARY 10pm</code> a recap of your day</li>
-          <li><code>TIME ZONE New York</code> or your city</li>
-          <li><code>REMINDERS</code> or <code>what reminders do I have?</code> see them. <code>NO MORNING</code> or <code>no more evening summaries</code> stop just one. <code>REMINDERS OFF</code> to stop all</li>
-        </ul>
-      </div>
-      <div>
-        <h3>Progress and settings</h3>
-        <ul>
-          <li><code>DASHBOARD</code> your private progress page: today, week, month and trend (<a href="/me/demo?demo=1" target="_blank" rel="noopener">see a sample</a>)</li>
-          <li><code>CALORIES</code> or <code>5'4", 140 lb, 30</code> a daily calorie and protein target for your goal</li>
-          <li><code>I weigh 138 now</code> update your weight and target. <code>BMI</code> a kind, honest check of your BMI</li>
-          <li><code>my goal is to run a 5k</code>, <code>I want to build muscle</code> or <code>I want to gain weight</code> change your goal anytime. <code>pace faster</code> or <code>pace slower</code> changes how fast your calorie target moves</li>
-          <li><code>calories today</code> what you ate today and the total</li>
-          <li><code>STATS</code> a quick look in chat: streak, workouts and level</li>
-          <li><code>EQUIPMENT</code> or <code>I got dumbbells</code> what you have at home. <code>NO WEIGHTS</code> for a day without it</li>
-          <li><code>SETTINGS</code> or <code>what do you know about me?</code> see and change everything</li>
-          <li><code>RESET</code> the ways to start fresh</li>
-          <li><code>GOALS</code> answer the setup questions again</li>
-          <li><code>中文</code> replies in Chinese. <code>English</code> to switch back</li>
-          <li><code>STOP</code> turn everything off. <code>START</code> to come back</li>
-          <li><code>DELETE MY DATA</code> erase your height, weight and age</li>
-        </ul>
-      </div>
-      <div>
-        <h3>Photos</h3>
-        <ul>
-          <li>Send a <b>photo of your meal</b> for calories, protein, carbs and fat</li>
-          <li>Add words like <code>my lunch</code> to say which meal</li>
-          <li><code>UNDO</code> if the guess is wrong</li>
-          <li>Photos are never saved</li>
+          <li><code>bad knees</code></li>
+          <li><code>my period started today</code></li>
+          <li><code>I'm pregnant</code></li>
         </ul>
       </div>
     </div>
-    <p class="tip">No need to be exact. Small typos are fine, and you can just write like you'd text a friend.</p>
+    <details class="allcmds">
+      <summary>See everything it can do</summary>
+      <div class="cmds">
+        <div>
+          <h3>Workouts</h3>
+          <ul>
+            <li><code>30 min at home, legs</code> a workout for your time and place</li>
+            <li><code>20 min, dumbbells</code> or <code>45 min at the gym</code></li>
+            <li><code>DONE</code> log it. Add <code>too easy</code> or <code>too hard</code> and see what changes next time</li>
+            <li><code>ran 30 min</code>, <code>ran a half marathon</code>, <code>swam 20 laps</code>, <code>played pickleball for an hour</code>, <code>cleaned the house for an hour</code> or <code>did 50 push-ups</code> log a workout you did on your own. Add <code>yesterday</code> to log it on yesterday. <code>UNDO</code> to remove it</li>
+            <li><code>how many calories did I burn?</code> what today's workouts burned</li>
+            <li><code>next workout</code> let it pick what to train next. Ask <code>what's a good 4-day split?</code> for a simple week</li>
+            <li><code>how do I do a wall sit?</code> the steps, the common mistake and a demo video for any move</li>
+            <li><code>make it shorter</code>, <code>make it 20</code>, <code>harder</code>, <code>swap 2</code> or <code>legs</code> change today's workout</li>
+            <li><code>I don't have a leg press</code>, <code>I'm at the park</code> or <code>at the gym</code> fit today's workout to where you are</li>
+            <li><code>I'm bored</code> or <code>something different</code> new moves for the same time and place</li>
+            <li><code>I'm new to working out</code> or <code>I'm 55 and just starting</code> start at the easiest level</li>
+            <li><code>quiet workout</code> no jumping, for apartments and sleeping babies</li>
+            <li><code>SAMPLE</code> see a workout during setup</li>
+            <li><code>SKIP</code> a rest day</li>
+            <li><code>STRETCH</code> or <code>20 min yoga</code> a yoga &amp; stretch session with a timer</li>
+            <li><code>WARM UP</code> or <code>COOL DOWN</code> 3 minutes for today's body part</li>
+            <li><code>NO WEIGHTS</code> today's workout without equipment</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Your body</h3>
+          <ul>
+            <li><code>CYCLE</code> fit workouts and food to your period</li>
+            <li><code>my period started Dec 3</code> set your cycle</li>
+            <li><code>period ended</code> or <code>period stopped yesterday</code> so it learns how long yours lasts</li>
+            <li><code>CYCLE OFF</code> stop and delete your dates</li>
+            <li><code>bad knees</code>, <code>sore shoulder</code> or <code>no jumping</code> leave those moves out of every workout (knees, back, shoulders, neck, hips, ankles, wrists)</li>
+            <li><code>weak knees</code> or <code>my back is weak</code> add a gentle move that builds them up</li>
+            <li><code>I want stronger legs</code>, <code>toned arms</code> or <code>a bigger butt</code> add an extra move for them in every workout</li>
+            <li><code>my knees are fine now</code> bring those moves back</li>
+            <li><code>I'm pregnant</code> or <code>I just had a baby</code> safer workouts, with a reminder to check with your doctor first</li>
+            <li><code>so sore from yesterday</code> a gentle day instead of a hard one</li>
+            <li><code>no floor work</code> only moves done standing, for an office or a small space</li>
+            <li><code>I have asthma</code>, <code>a herniated disc</code>, <code>endometriosis</code> or <code>I'm anemic</code> a safety tip for your condition, with a reminder to check with your doctor</li>
+            <li><code>I love running</code> get more of what you enjoy</li>
+            <li><code>MOVES</code> see the moves you skip or love. <code>CLEAR MOVES</code> forget them all</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Food</h3>
+          <ul>
+            <li><code>MEALS</code> a day of meals for your goal</li>
+            <li><code>GROCERY LIST</code> a shopping list for those meals</li>
+            <li><code>I have chicken, rice and spinach</code> 3 dinner ideas</li>
+            <li><code>I had a burrito for lunch</code> log what you ate. <code>UNDO</code> to remove it. <code>last night</code> logs it on yesterday</li>
+            <li><code>no peanuts</code>, <code>vegetarian but I eat fish</code>, <code>halal</code>, <code>kosher</code>, <code>gluten free</code> or <code>lactose intolerant</code> food needs. <code>not vegan anymore</code> to change it</li>
+            <li><code>what should I eat after a workout?</code>, <code>how do I eat more protein?</code> or <code>I only have a microwave</code> quick food answers</li>
+            <li><code>a high protein vegan dinner</code>, <code>vegan breakfast ideas</code> or <code>dinner under 500 calories</code> 3 ideas that fit, without changing your settings</li>
+            <li><code>I had a whole pizza</code> or <code>a sleeve of cookies</code> counts it for you, no judgment</li>
+            <li><code>ran 3 miles and had a smoothie after</code> logs the workout and the food in one text</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Reminders</h3>
+          <ul>
+            <li><code>WORKOUT 6pm</code> a daily nudge to move (quiet if you already did)</li>
+            <li><code>MORNING 7:30</code> today's meals and a plan</li>
+            <li><code>SUMMARY 10pm</code> a recap of your day</li>
+            <li><code>TIME ZONE New York</code> or your city</li>
+            <li><code>REMINDERS</code> or <code>what reminders do I have?</code> see them. <code>NO MORNING</code> or <code>no more evening summaries</code> stop just one. <code>REMINDERS OFF</code> to stop all</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Progress and settings</h3>
+          <ul>
+            <li><code>DASHBOARD</code> your private progress page: today, week, month and trend (<a href="/me/demo?demo=1" target="_blank" rel="noopener">see a sample</a>)</li>
+            <li><code>CALORIES</code> or <code>5'4", 140 lb, 30</code> a daily calorie and protein target for your goal</li>
+            <li><code>I weigh 138 now</code> update your weight and target. <code>BMI</code> a kind, honest check of your BMI</li>
+            <li><code>my goal is to run a 5k</code>, <code>I want to build muscle</code> or <code>I want to gain weight</code> change your goal anytime. <code>pace faster</code> or <code>pace slower</code> changes how fast your calorie target moves</li>
+            <li><code>calories today</code> what you ate today and the total</li>
+            <li><code>STATS</code> a quick look in chat: streak, workouts and level</li>
+            <li><code>EQUIPMENT</code> or <code>I got dumbbells</code> what you have at home. <code>NO WEIGHTS</code> for a day without it</li>
+            <li><code>SETTINGS</code> or <code>what do you know about me?</code> see and change everything</li>
+            <li><code>RESET</code> the ways to start fresh</li>
+            <li><code>GOALS</code> answer the setup questions again</li>
+            <li><code>中文</code> replies in Chinese. <code>English</code> to switch back</li>
+            <li><code>STOP</code> turn everything off. <code>START</code> to come back</li>
+            <li><code>DELETE MY DATA</code> erase your height, weight and age</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Photos</h3>
+          <ul>
+            <li>Send a <b>photo of your meal</b> for calories, protein, carbs and fat</li>
+            <li>Add words like <code>my lunch</code> to say which meal</li>
+            <li><code>UNDO</code> if the guess is wrong</li>
+            <li>Photos are never saved</li>
+          </ul>
+        </div>
+      </div>
+      <p class="tip">No need to be exact. Small typos are fine, and you can just write like you'd text a friend.</p>
+    </details>
   </section>
 
   <section class="block" id="try">
