@@ -5,7 +5,7 @@ import { fullBodyStats, parseCustomKcal } from './body.js';
 import { healthNote } from './health.js';
 import { quickAnswer } from './answers.js';
 import { howToMove } from './exercises.js';
-import { REMINDER_ASK, TODAY_EDIT, parseRequest } from './brain.js';
+import { REMINDER_ASK, TODAY_EDIT, parseRequest, CLEARED, EXERCISE_Q, walkOnly } from './brain.js';
 import { parseMove } from './moves.js';
 import { parseDiet } from './food.js';
 // Understand everyday messages: an open model on Nebius turns what she wrote into one or two of the
@@ -72,6 +72,8 @@ export function shouldUnderstand(text, state) {
   if (healthNote(t)) return false;
   if (quickAnswer(t)) return false;
   if (/^(?:pace|speed)\s+\w+[.!]*$/i.test(t.trim())) return false; // calorie pace
+  if (CLEARED.test(t.toLowerCase())) return false; // cleared after a birth
+  if (walkOnly(state) && (EXERCISE_Q.test(t.toLowerCase()) || /\bwalk/i.test(t))) return false; // exercise questions while pregnant: a fixed answer
   if (parseCustomKcal(t) != null || /^(?:please )?(?:save|set|update|change|log|record) (?:my )?weight\b|^(?:forget|remove|clear|delete|drop) (?:about )?(?:my |the )?(?:knees?|back|lower back|shoulders?|hips?|ankles?|neck|wrists?|feet|foot|elbows?|core)(?: limits?)?[.!]*$|^(?:turn (?:off )?everything|turn it all off|stop everything)\b/i.test(t.trim())) return false; // calories, weight, a limit, all check-ins off
   if (/^(?:please )?(?:stop|don'?t|do not) (?:texting|messaging|sending|text|message) me (?:in the|every|each|at) (?:mornings?|evenings?|night)\b|^(?:can you |please )?(?:show|send|give) me my (?:week|month|progress|dashboard|stats page)\b/i.test(t.trim())) return false; // one reminder off, the dashboard
   if (/\bday \d{1,2} of (?:my )?period\b|\b(?:skipped|missed) (?:my )?(?:workout|gym|training)\b/i.test(t)) return false; // cycle day, a skipped workout

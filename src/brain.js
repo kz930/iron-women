@@ -695,6 +695,7 @@ export function workoutReminderMessage(state, { now = new Date(), tz = 'America/
   const { date } = localTime(now, state.reminders?.tz ?? tz);
   const phase = cyclePhase(state.cycle, date);
   const streak = state.streak ? ` 🔥 ${plural(state.streak, 'day')} streak, keep it going.` : '';
+  if (walkOnly(state)) return ['🚶‍♀️ Time for a walk?', 'If your doctor says it\'s OK, a gentle walk is great today. Text "walked 20 min" after to log it.', 'Not today? No problem. Text NO WORKOUT REMINDER to stop these.'].join('\n');
   return [
     `💪 Workout time!${streak}`,
     'How much time do you have? Reply like "30 min at home" or "20 min, dumbbells, upper body".',
@@ -717,7 +718,8 @@ export function morningMessage(state, { now = new Date(), tz = 'America/Los_Ange
   const phase = cyclePhase(state.cycle, date);
   if (phase) lines.push(`${phaseLine(phase)}. ${phase.train}`);
   const days = state.profile?.days;
-  if (days) {
+  if (walkOnly(state)) lines.push('🚶‍♀️ A gentle walk is great today, if your doctor says it\'s OK.');
+  else if (days) {
     const left = days - weekDone(state, date);
     lines.push(left > 0
       ? `💪 ${plural(left, 'workout')} left this week. Got time today? Reply like "30 min at home".`
@@ -1119,7 +1121,53 @@ function moreLine(f) {
 
 // Options: workoutId + workoutUrl(id) let the app attach a link to each new workout page.
 // The coach's reply. If the text meant nothing, try once more with small typos fixed ("settngs" -> "settings").
+// Pregnancy, and after a birth until her doctor clears her: no workout plans, only walks (with her doctor's OK).
+export function walkOnly(state) {
+  const avoid = state?.moves?.avoid ?? [];
+  if (avoid.includes('pregnancy')) return 'pregnancy';
+  if (avoid.includes('postpartum') && !state.moves.cleared) return 'postpartum';
+  return null;
+}
+const WARN_PREG = 'Stop and call them if you feel pain, bleeding, dizziness, shortness of breath or contractions.';
+const WARN_BABY = 'Stop and call them if you feel pain, heavy bleeding, heaviness or leaking.';
+export const PREGNANT_TEXT = `Congratulations 💕 Your doctor or midwife should guide workouts during pregnancy, so I won't send workout plans for now.\nWalking is usually a great choice, if they say it's OK. Log it like "walked 30 min".\n${WARN_PREG}\nFood logging and questions work as usual. Text NOT PREGNANT to undo this.`;
+const PREGNANT_GATE = `While you're pregnant, I don't send workout plans 💕 Your doctor or midwife should guide those.\nA walk is usually a great choice if they say it's OK. Text "walked 30 min" after to log it.\n${WARN_PREG}`;
+const babyText = (longAgo) => `Congratulations on your baby 💕 ${longAgo ? 'Before I send workouts, I need to know your doctor has cleared you.' : 'Your doctor should clear you before workouts, often at the checkup around 6 weeks (later after a C-section).'} Until then, gentle walks are usually great if they say it's OK.\nWhen you're cleared, text "my doctor cleared me" and I'll start you gentle: no jumping, crunches or planks at first.\n${WARN_BABY}`;
+const BABY_GATE = `After a birth, I send workouts once your doctor has cleared you 💕 Already cleared? Text "my doctor cleared me".\nUntil then, a gentle walk is usually great if they say it's OK. Text "walked 20 min" after to log it.\n${WARN_BABY}`;
+export const CLEARED = /\b(?:(?:my )?(?:doctor|doc|ob|obgyn|midwife|pt|physio)(?: has| just)? (?:cleared me|said (?:it'?s |i'?m |that i'?m )?(?:ok|okay|fine|good|good to go|all good)|said i can (?:exercise|work ?out|train|start)|gave me the (?:ok|okay|go-?ahead|green light))|(?:i'?m|i am|i got|i was|got|been|now) (?:medically |fully )?cleared(?: to (?:exercise|work ?out|train))?|cleared (?:by|from) (?:my |the )?(?:doctor|doc|ob|obgyn|midwife|ob-gyn|physio)|got the (?:ok|okay|go-?ahead|green light) from (?:my |the )?(?:doctor|doc|ob|midwife))\b/;
+// A reply that is a workout plan or asks for workout minutes.
+const WORKOUTISH = /^(?:plan\w*|mobility\w*|ask_minutes|too_short|sample\w*)$/;
+// "is it safe to do squats?", "can I still run?": a question about exercise, for her doctor or midwife.
+export const EXERCISE_Q = /\b(?:safe|ok|okay|okay to|fine|can i|could i|should i|is it bad|allowed)\b.*\b(?:squats?|lift\w*|run\w*|jog\w*|yoga|planks?|crunch\w*|sit-?ups?|exercis\w*|work ?outs?|working out|train\w*|jump\w*|abs?|core|weights?|deadlifts?|hiit|swim\w*|bik\w*|cycl\w*|pilates|lunges?|push-?ups?|stretch\w*|gym|cardio|sports?)\b/;
+const isWorkoutText = (r) => /🏋️|🧘|🔥 Warm up|-min warm-up|-min cool-down|How many minutes do you have|Even 10 minutes counts/.test(r);
+
 export function handle(prev, text, opts = {}) {
+  const res = handleRaw(prev, text, opts);
+  const stage = walkOnly(res.state);
+  if (!stage) return res;
+  const t = String(text ?? '').toLowerCase();
+  // "my doctor cleared me" after a birth: workouts can start, gently.
+  if (stage === 'postpartum' && CLEARED.test(t)) {
+    res.state.moves.cleared = true;
+    return { state: res.state, intent: 'moves', replies: ["Great news 🎉 I'll start you gentle: no jumping, crunches or planks at first. Stop if you feel pain, heaviness or leaking.\nText your time and place, like \"15 min at home\"."] };
+  }
+  if (/\bwalk/.test(t) && /\b(?:safe|ok|okay|fine|can i|should i|good|how (?:much|long|far))\b/.test(t)) return { state: res.state, intent: 'walk_only', replies: [`Walking is usually one of the best things you can do right now, if your ${stage === 'pregnancy' ? 'doctor or midwife' : 'doctor'} says it's OK 🚶‍♀️ Go at a pace where you can still talk, drink water, and wear good shoes. Text "walked 20 min" after to log it.\n${stage === 'pregnancy' ? WARN_PREG : WARN_BABY}`] };
+  if (EXERCISE_Q.test(t) && !/\bwalk/.test(t)) return { state: res.state, intent: 'walk_only', replies: [`That's a great question for your ${stage === 'pregnancy' ? 'doctor or midwife' : 'doctor'} 💕 They know your health, so they can tell you what's safe for you right now.\nWalking is usually a great choice if they say it's OK. ${stage === 'pregnancy' ? WARN_PREG : WARN_BABY}`] };
+  if (res.intent === 'log_without_workout') return { ...res, replies: [`Nothing to log yet. Did you walk? Text it like "walked 30 min" and I'll log it 🚶‍♀️`] };
+  const parts = res.intent.split('+');
+  if (!parts.some((p) => WORKOUTISH.test(p)) && !res.replies.some(isWorkoutText)) {
+    // Any other reply: drop lines that point her to a workout ("When you're ready, text "30 min at home"").
+    const clean = (r) => r.split('\n').filter((l) => !/\b\d+ min at (?:home|the gym)\b|\bSTRETCH\b|\b\d+ min, (?:small )?dumbbells\b|\btext your time and place\b/i.test(l) || /walk/i.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    const replies = res.replies.map(clean).filter(Boolean);
+    return replies.length ? { ...res, replies } : { ...res, replies: [`I can log your food and walks, plan meals, and answer questions 💕 Try "walked 20 min", "I had eggs for breakfast" or MEALS.`] };
+  }
+  if (res.state.active) delete res.state.active; // no open workout to finish
+  const gate = stage === 'pregnancy' ? PREGNANT_GATE : BABY_GATE;
+  const kept = res.replies.filter((r) => !isWorkoutText(r));
+  return { state: res.state, intent: 'walk_only', replies: [...kept.filter((r) => !/^Here (?:is|it is)|^Sure, here/.test(r)), gate] };
+}
+
+function handleRaw(prev, text, opts) {
   const first = handleOnce(prev, text, opts);
   if (first.intent !== 'unknown') return first;
   const fixed = fixTypos(text);
@@ -1547,11 +1595,15 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       }
       state.moves = mergeMovePrefs(state.moves, mp);
       // Pregnancy and after a birth: safety first, with the doctor's OK.
-      if (mp.avoid?.includes('pregnancy')) return out('moves', andSetup("Congratulations 💕 Please check with your doctor or midwife that exercise is OK for you.\nFrom now on, your workouts skip jumping, crunches, planks, twists and lying face down. Keep the effort where you can still talk.\nStop and call your doctor if you feel pain, dizziness, bleeding, or fluid leaking.\nText NOT PREGNANT to undo this."));
+      if (mp.avoid?.includes('pregnancy')) { delete state.active; return out('moves', andSetup(PREGNANT_TEXT)); }
       const since = t.match(/(\d+|a few|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*(weeks?|months?|years?)/);
       const longAgo = since && (/year/.test(since[2]) || (/month/.test(since[2]) && !/^1$|^one$/.test(since[1])) || (/week/.test(since[2]) && Number(since[1]) >= 8));
-      if (mp.avoid?.includes('postpartum') && longAgo) return out('moves', andSetup("Congratulations on your baby 💕 I'll keep your workouts gentle on your core and pelvic floor: no jumping, crunches or planks for now. If your doctor or a pelvic floor physical therapist has cleared you, we'll build up slowly.\nStop if you feel pain, heaviness, or leaking. Text POSTPARTUM OFF when you feel fully back."));
-      if (mp.avoid?.includes('postpartum')) return out('moves', andSetup("Congratulations on your baby 💕 Most doctors say to wait for your postpartum checkup (often around 6 weeks, longer after a C-section) before workouts. Until then, gentle walks and deep breathing are great.\nWhen your doctor says OK, I'll start you gentle: no jumping, crunches or planks at first.\nStop if you feel pain, heaviness, or leaking. Text POSTPARTUM OFF when you feel fully back."));
+      if (mp.avoid?.includes('postpartum')) {
+        delete state.active;
+        // "had my baby 6 months ago, my doctor cleared me": cleared in the same text.
+        if (CLEARED.test(t)) { state.moves.cleared = true; return out('moves', andSetup("Congratulations on your baby 💕 Since your doctor cleared you, I'll start you gentle: no jumping, crunches or planks at first. Stop if you feel pain, heaviness or leaking.\nText your time and place, like \"15 min at home\". Text POSTPARTUM OFF when you feel fully back.")); }
+        return out('moves', andSetup(babyText(longAgo)));
+      }
       // "20 min at home, no jumping, bad knees": saved, then the workout is built with them (it shows "Fits you").
       // "weak core" names a body part but is not a workout request; "20 min, weak core" is.
       // "bad shoulder" or "bad back" names a body part too, but it is not a workout request.

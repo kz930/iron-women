@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { handle, parseRequest, buildWorkout } from '../src/brain.js';
+import { handle, parseRequest, buildWorkout, workoutReminderMessage, morningMessage } from '../src/brain.js';
 
 const tz = 'America/Los_Angeles';
 const day1 = new Date('2026-12-12T18:00:00Z');
@@ -575,11 +575,10 @@ test('healed, pregnancy, postpartum and soreness get safe replies', () => {
   assert.doesNotMatch(say('SETTINGS').replies[0], /easy on your knees/);
 
   say = chat();
-  assert.match(say('I am pregnant').replies[0], /check with your doctor or midwife/);
-  const w = say('20 min at home').replies[0];
-  assert.doesNotMatch(w, /crunch|plank|jump|bridge|dead bugs/i);
-  assert.match(w, /safe for pregnancy/);
-  assert.match(say('I had my baby 3 weeks ago').replies[0], /postpartum checkup/);
+  assert.match(say('I am pregnant').replies[0], /won't send workout plans[\s\S]*Walking/);
+  const w = say('20 min at home');
+  assert.equal(w.intent, 'walk_only'); assert.doesNotMatch(w.replies.join(' '), /🏋️|crunch|plank/);
+  assert.match(say('I had my baby 3 weeks ago').replies[0], /checkup around 6 weeks/);
   assert.match(say('SETTINGS').replies[0], /gentle after your baby/);
   assert.doesNotMatch(say('SETTINGS').replies[0], /safe for pregnancy/);
 
@@ -799,7 +798,7 @@ test('round 4: logs, food answers, health limits, level feedback', () => {
   for (const [t, part] of [['i have plantar fasciitis', 'ankles'], ["i'm recovering from acl surgery", 'knees'], ['i have diastasis recti', 'diastasis'], ['i get shin splints when i run', 'ankles']]) {
     const r = chat()(t); assert.equal(r.intent, 'health_note', t); assert.deepEqual(r.state.moves.avoid, [part], t);
   }
-  assert.match(chat()("i'm 6 months postpartum").replies[0], /gentle on your core/);
+  assert.match(chat()("i'm 6 months postpartum").replies[0], /my doctor cleared me/);
   assert.equal(chat()('hii im sarah').intent, 'welcome');
   assert.equal(chat()("i'm a beginner, make it easier").state.level, 1);
   let h = chat(); h('15 min hotel'); h('done');
@@ -938,4 +937,38 @@ test('round 11: no false saves, a limit can be forgotten, all check-ins off, mis
   assert.equal(off.intent, 'reminders'); assert.equal(off.state.reminders.on, false);
   for (const t of ['delete my workout from yesterday', "i've lost my period for 3 months"]) assert.equal(chat()(t).intent, 'answer', t);
   assert.equal(chat()('my period started yesterday').intent, 'cycle_set');
+});
+
+test('pregnancy: walks only, never a workout plan; after a birth: workouts once her doctor clears her', () => {
+  for (const t of ['20 min at home', 'stretch', 'warm up', 'next workout', '30 min at the gym, legs', '15']) {
+    const h = chat(); h("i'm pregnant");
+    const r = h(t);
+    assert.equal(r.intent, 'walk_only', t); assert.doesNotMatch(r.replies.join(' '), /🏋️|🧘|Warm up/, t);
+  }
+  assert.equal(chat()("i'm 7 months pregnant, 20 min at home").intent, 'moves');
+  let h = chat(); h("i'm pregnant");
+  assert.match(h('done').replies[0], /walked 30 min/);
+  assert.equal(h('walked 30 min').intent, 'move_log');
+  const rem = h('summary 9pm').state;
+  assert.match(workoutReminderMessage(rem), /walk/); assert.doesNotMatch(workoutReminderMessage(rem), /30 min at home/);
+  assert.doesNotMatch(morningMessage(rem), /30 min at home|STRETCH/);
+  h = chat(); h('i just had a baby');
+  assert.equal(h('15 min at home').intent, 'walk_only');
+  assert.equal(h('my doctor cleared me').intent, 'moves');
+  const p = h('15 min at home');
+  assert.equal(p.intent, 'plan'); assert.doesNotMatch(p.replies[0], /crunch|plank|jump/i);
+  h('bad knees'); assert.equal(h('20 min at home').intent, 'plan');
+  assert.equal(chat()('had my baby 6 months ago and my doctor cleared me').state.moves.cleared, true);
+  h = chat(); h("i'm pregnant"); h('not pregnant anymore');
+  assert.equal(h('20 min at home').intent, 'plan');
+});
+
+test('pregnant: exercise questions go to her doctor or midwife', async () => {
+  const { shouldUnderstand } = await import('../src/understand.js');
+  const h = chat(); const st = h("i'm pregnant").state;
+  assert.equal(shouldUnderstand('is it safe to do squats', st), false);
+  assert.match(h('is it safe to do squats').replies[0], /doctor or midwife/);
+  assert.equal(chat()("i'm 12 weeks pregnant").intent, 'moves');
+  const c = chat(); c('i had a c-section 2 months ago');
+  assert.equal(c("my doctor said i'm good to go").state.moves.cleared, true);
 });

@@ -173,7 +173,7 @@ const ANSWERS = [
   [/^(?:hi,? |hey,? )?(?:i'?m|i am|im) ([2-9]\d)(?: years? old| yo)?,? (?:and |but )?(?:i'?m )?(?:just starting|starting out|new to (?:this|working out|exercise|fitness)|a beginner|never worked out|out of shape|want to (?:start|get fit|get stronger|lose weight))\b[^?]*[.!]*$/,
     (_, m) => `It's a great time to start 💪 I'll begin you at the easiest level, so the first workouts feel doable.${Number(m[1]) >= 50 ? '\nStrength work is extra good for your bones and balance now. Please check with your doctor first if you have a health condition.' : ''}\nText your time and place, like "15 min at home", and say "too easy" or "too hard" after.`],
   // Teens and weight loss
-  [/\b(?:i'?m|i am|im) 1[0-7](?: years? old| yo)?\b(?!\s*(?:min|minutes|lb|lbs|kg|pounds))/,
+  [/\b(?:i'?m|i am|im) 1[0-7](?: years? old| yo)?\b(?!\s*(?:min|minutes|lb|lbs|kg|pounds|weeks?|months?|days?|wks?|mos?)\b)/,
     () => "Thanks for telling me 💛 At your age your body is still growing, so I won't give you a calorie cut.\nThe best start: strength workouts a few times a week, regular meals with protein, and enough sleep. If your weight worries you, please talk to a parent or a doctor.\nWant a workout? Text your time and place, like \"20 min at home\"."],
   // Equipment the coach doesn't build workouts for yet
   [/\b(?:i (?:only )?(?:have|got|own|bought)|i'?ve got|got) (?:a |an |some |my own )?(?:\d+(?:\.\d)?\s*-?\s*(?:lbs?|pounds?|kgs?|kilos?)\s+)?(kettlebells?|pull[- ]?up bar|trx|jump ?rope|skipping rope|treadmill|exercise bike|stationary bike|peloton|rowing machine|rower|stair ?master|stepper|elliptical)\b/,

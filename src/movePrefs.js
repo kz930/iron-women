@@ -140,6 +140,8 @@ export function mergeMovePrefs(old, add) {
   const moves = { avoid: [...avoid], like: [...like], ...(strengthen.size ? { strengthen: [...strengthen] } : {}), ...(more.size ? { more: [...more] } : {}) };
   const cardio = add.cardio !== undefined ? add.cardio : old?.cardio;
   if (cardio !== undefined) moves.cardio = cardio;
+  // Her doctor cleared her after the birth: keep that, unless she tells us about a new baby.
+  if (old?.cleared && avoid.has('postpartum') && !(add.avoid ?? []).includes('postpartum')) moves.cleared = true;
   return moves;
 }
 
