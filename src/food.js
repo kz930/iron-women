@@ -358,7 +358,9 @@ const EXTRA_FOODS = [
 const NOT_FOOD = /^(problem|problems|thanks?|thank you|thx|worries|equipment|time|gym|weights?|dumbbells?|bands?|way|idea|ones?|more|rest|need|it|that|this|longer|mins?|minutes?|days?|pain|energy|stress|sleep|sugar crash|clue|i|you|me|thing|things|worry)$/;
 
 export function parseDiet(t) {
-  t = t.replace(/\b(?:i'?m |i am )?lactose[- ]intolerant\b|\bdairy[- ]free\b|乳糖不耐受?/g, 'no dairy');
+  t = t.replace(/\b(?:i'?m |i am )?lactose[- ]intolerant\b|\bdairy[- ]free\b|乳糖不耐受?/g, 'no dairy')
+    .replace(/\b(?:i'?m |i am |im )?(?:gluten[- ]free|celiac|coeliac)\b|麸质过敏|不吃麸质/g, 'no gluten')
+    .replace(/\b(?:i'?m |i am |im )?(nut|egg|soy)[- ]free\b/g, 'no $1');
   const diet = /\bvegan\b/.test(t) ? 'vegan' : /vegetarian|veggie diet|no meat|don'?t eat meat/.test(t) ? 'vegetarian' : /pescatarian|pescetarian/.test(t) ? 'pescatarian' : null;
   const items = [];
   const other = [];

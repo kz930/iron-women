@@ -265,7 +265,7 @@ test('too easy / too hard: the reply shows what changes next time, with real num
   assert.match(top.replies[0], /top level \(5\/5\) already/);
 
   const down = say('too hard');
-  assert.match(down.replies[0], /Level 4\/5 next time, a bit lighter[\s\S]*\(was 18\)/);
+  assert.match(down.replies[0], /Next time is a bit lighter: level 4\/5[\s\S]*\(was 18\)/);
 });
 
 test('too hard at the easiest level, and before any workout', () => {
@@ -690,4 +690,46 @@ test('83-message sweep fixes: honesty, privacy, health, how-to, logging, food an
   assert.equal(one('high protein snacks?').intent, 'food_faq');
   assert.equal(one('what do you know about me').intent, 'settings');
   assert.equal(one("I'm new, how do I start?").intent, 'intro');
+});
+
+test('16-flow fixes: reminder questions, refocus, food mid-setup, yesterday food, burn, reset', async () => {
+  const c = chat(); c('remind me to work out at 7am');
+  const r1 = c('what reminders do I have');
+  assert.match(r1.replies[0], /7:00 am/);
+  assert.equal(r1.state.reminders.on, true);
+  const w = chat(); w('30 min at home');
+  assert.match(w('legs').replies[0], /30-min Legs/);
+  const s = chat(); s('I want to lose 15 lb'); s("5'4\", 160 lb, 32");
+  const r3 = s('I had 2 eggs and toast');
+  assert.match(r3.replies.at(-1), /back to my question[\s\S]*How fast/);
+  const y = chat();
+  assert.match(y('I had 2 glasses of wine and pizza last night').replies[0], /Logged for yesterday/);
+  assert.match(y('calories today').replies[0], /Nothing logged yet today/);
+  const b = chat(); b('20 min at the gym'); b('done');
+  assert.match(b('how many calories did I burn').replies[0], /cal burned/);
+  assert.equal(chat()('reset everything').intent, 'reset_help');
+  assert.equal(chat()('how bad is that?').intent, 'reassure');
+});
+
+test('big test round: purging, gluten, floor, pounds, mixed meals, fixed answers, machines', async () => {
+  const { foodSafety } = await import('../src/foodSafety.js');
+  assert.equal(foodSafety('i threw up after dinner on purpose').intent, 'food_safety_purge');
+  assert.equal(foodSafety('i threw up after dinner, food poisoning'), null);
+  assert.equal(chat()("I'm gluten free").intent, 'diet');
+  assert.equal(parseRequest('peanut butter toast').focus, null);
+  const f = chat(); f("no floor work, I'm in an office");
+  const plan = f('20').replies[0];
+  assert.doesNotMatch(plan, /plank|crunch|bridge|snow angel|child's pose|cat-cow/i);
+  assert.deepEqual(f('stretch').state.moves.avoid, ['floor moves']);
+  const { parseBody } = await import('../src/body.js');
+  assert.equal(parseBody("5'6, 150, 28").weightKg, 68);
+  assert.equal(chat()('I had a big mac and fries').intent, 'eatlog_ai');
+  assert.equal(chat()('i had a chicken burrito and a latte').intent, 'eatlog');
+  for (const t of ["what's a good split for 4 days a week", 'should I do cardio or weights first', 'my friend wants to join, how',
+    'period cramps, what workout', "I'm breastfeeding, how many calories should I eat", "I'm 16 and want to lose weight", 'I only have a kettlebell']) {
+    assert.equal(chat()(t).intent, 'answer', t);
+  }
+  assert.match(chat()('jumped rope for 10 min').replies[0], /Jump rope · 10 min/);
+  const h = chat(); h('20 min at home');
+  assert.equal(h('太难了').intent, 'adjust');
 });

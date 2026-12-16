@@ -10,8 +10,9 @@ import { GOAL_FOOD_TIP_ZH } from './recipes-zh.js';
 import { hashPerson, redact } from './privacy.js';
 import { verifyWebhook, normalizeInbound, sendLinqMessage } from './linq.js';
 import { trackUser, askCoach, askRecipe, askEstimate } from './integrations.js';
-import { logItems, localTime } from './daily.js';
+import { logItems, localTime, PAST_FOOD } from './daily.js';
 import { guessMeal, movedToday } from './moves.js';
+import { parseEatOut } from './eatout.js';
 import { fridgeIdeas, formatIdeas } from './fridge.js';
 import { badgeText } from './nebius.js';
 import { shouldUnderstand, couldUnderstand, understand, detectLang, toChinese, langCommand, LANG_REPLY } from './understand.js';
@@ -343,6 +344,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       now: now(), tz: config.tz, workoutId, workoutUrl: (id) => `${config.publicBaseUrl}/w/${id}`,
       mealId: workoutId, mealUrl: (id) => `${config.publicBaseUrl}/m/${id}`,
       listUrl: (id) => `${config.publicBaseUrl}/g/${id}`,
+      siteUrl: config.publicBaseUrl, number: config.linqNumber ? prettyNumber(config.linqNumber) : null,
     });
     // Meal page snapshot: saved on its own, not kept in the chat state.
     const snap = result.state.food?.pageSnapshot;
@@ -392,7 +394,16 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       if (items) {
         const state = store.getChat(chatKey);
         const date = localTime(now(), state.reminders?.tz ?? config.tz).date;
-        replies = [logItems(state, items, { date, source: 'ai', meal: guessMeal(text.toLowerCase()) })];
+        replies = [logItems(state, items, { date, source: 'ai', meal: guessMeal(text.toLowerCase()), past: PAST_FOOD.test(text.toLowerCase()) }), ...replies.slice(1)]; // keep a setup question that follows
+        store.setChat(chatKey, state);
+        return { intent: 'eatlog', replies };
+      }
+      // The AI is down: log the dishes the built-in list knows, so nothing she said is lost.
+      const known = parseEatOut(text.toLowerCase());
+      if (known.length) {
+        const state = store.getChat(chatKey);
+        const date = localTime(now(), state.reminders?.tz ?? config.tz).date;
+        replies = [logItems(state, known, { date, meal: guessMeal(text.toLowerCase()), past: PAST_FOOD.test(text.toLowerCase()) }) + '\n(I could only estimate part of that.)', ...replies.slice(1)];
         store.setChat(chatKey, state);
         return { intent: 'eatlog', replies };
       }

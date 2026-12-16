@@ -1,6 +1,6 @@
 // Daily rhythm: food log (eating out or the planned meals), reminder settings and local times.
 
-import { parseEatOut, describeItem } from './eatout.js';
+import { parseEatOut, describeItem, unknownFood } from './eatout.js';
 import { recipeById } from './food.js';
 import { recordFood, undoFood, guessMeal } from './moves.js';
 
@@ -70,7 +70,18 @@ export function todaysLog(state, date) {
 
 const n = (x) => Math.round(x).toLocaleString('en-US');
 
-export function logItems(state, items, { date, source = 'estimate', meal = null }) {
+// "last night", "yesterday", "昨晚": food that belongs on yesterday's day.
+export const PAST_FOOD = /\b(?:last night|yesterday)\b|昨晚|昨天/;
+export const dayBefore = (date) => new Date(Date.parse(`${date}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
+
+export function logItems(state, items, { date, source = 'estimate', meal = null, past = false }) {
+  if (past) {
+    // Yesterday's food goes on yesterday's day only; today's total stays as it is.
+    const day = dayBefore(date);
+    recordFood(state, day, items.map((i) => ({ name: describeItem(i), kcal: i.kcal, protein: i.protein, source, ...(meal ? { meal } : {}) })));
+    const k = items.reduce((s, i) => s + i.kcal, 0), p = items.reduce((s, i) => s + i.protein, 0);
+    return `📝 Logged for yesterday: ${items.map(describeItem).join(' + ')}${state.profile?.hideNumbers ? '' : ` (~${n(k)} cal, ${p} g protein)`}\nToday's total is not changed. One day never ruins progress 💛`;
+  }
   const log = todaysLog(state, date);
   const entries = items.map((i) => ({ name: describeItem(i), kcal: i.kcal, protein: i.protein, source }));
   log.entries.push(...entries);
@@ -156,7 +167,9 @@ export function handleFoodLog(state, t, { date }) {
     if (r) return { intent: 'eatlog', text: logItems(state, [{ name: r.name, kcal: r.kcal, protein: r.protein, qty: 1 }], { date, source: 'plan', meal: planned[1] }) };
     return { intent: 'eatlog_ask', text: `What did you have for ${planned[1]}? For example: "a chicken burrito and a latte".` };
   }
-  if (items.length) return { intent: 'eatlog', text: logItems(state, items, { date, meal }) };
+  // Some dishes known, some not ("a big mac and fries"): the app asks the AI for the whole message, and logs the known part if that fails.
+  if (items.length && !zh && unknownFood(t)) return { intent: 'eatlog_ai', text: "I couldn't estimate that one. Try naming the dish and size, like \"a chicken burrito and a latte\" or \"2 slices of pizza\"." };
+  if (items.length) return { intent: 'eatlog', text: logItems(state, items, { date, meal, past: PAST_FOOD.test(t) }) };
   // Something we don't know: the app may ask the AI for an estimate. This is the fallback reply.
   return { intent: 'eatlog_ai', text: "I couldn't estimate that one. Try naming the dish and size, like \"a chicken burrito and a latte\" or \"2 slices of pizza\"." };
 }

@@ -73,14 +73,24 @@ const HARD_ON = {
   ankles: /leg swings|half squats|low lunge/i,
   pregnancy: /cobra|spinal twist|torso twists|sphinx|bridge|knees-to-chest|legs up the wall|rest and breathe/i, // no lying flat on the back for long
   postpartum: /cobra|spinal twist/i,
+  // "no floor work": anything done lying, kneeling or sitting on the floor.
+  'floor moves': /child's pose|cat-cow|cobra|spinal twist|knees-to-chest|figure-4|bridge|thread the needle|pigeon|butterfly|seated|downward dog|low lunge|legs up the wall|rest and breathe|sphinx/i,
 };
+// Standing stand-ins when she can't get on the floor.
+const FLOOR_SWAP = { "Child's pose": 'Chest opener stretch', 'Cat-cow': 'Torso twists', 'Cobra stretch': 'Chest opener stretch', 'Lying spinal twist (each side)': 'Torso twists',
+  'Knees-to-chest hug': 'Standing quad stretch (each side)', 'Figure-4 glute stretch (each side)': 'Standing quad stretch (each side)', 'Glute bridges': 'Slow half squats' };
+const STANDING_FLOW = [
+  ['March in place', 40], ['Arm circles', 30], ['Torso twists', 40], ['Hip circles', 30], ['Warrior II (each side)', 30], ['Tree pose (each side)', 30],
+  ['Hamstring stretch (each side)', 30], ['Standing quad stretch (each side)', 30], ['Chest opener stretch', 30], ['Cross-body shoulder stretch (each side)', 30], ['Triceps stretch (each side)', 30], ['Leg swings (each side)', 30],
+];
+const noFloor = (prefs) => (prefs?.avoid ?? []).includes('floor moves');
 const SAFE_SWAP = { 'Leg swings (each side)': 'March in place', 'Figure-4 glute stretch (each side)': 'Knees-to-chest hug', 'Slow half squats': 'Glute bridges', "Child's pose": 'Knees-to-chest hug', 'Cat-cow': 'Torso twists', 'Wall push-ups': 'Arm circles', 'Cobra stretch': 'Knees-to-chest hug' };
 const hardOn = (prefs, name) => (prefs?.avoid ?? []).some((k) => HARD_ON[k]?.test(name));
 
 function fit(list, prefs) {
   const out = [];
   for (const [name, sec] of list) {
-    const swap = hardOn(prefs, name) ? SAFE_SWAP[name] : name;
+    const swap = hardOn(prefs, name) ? (noFloor(prefs) && FLOOR_SWAP[name]) || SAFE_SWAP[name] : name;
     if (swap && !hardOn(prefs, swap) && !out.some((x) => x.name === swap)) out.push({ name: swap, sec });
   }
   return out;
@@ -119,6 +129,7 @@ const flowSec = (p, longer) => (each(p.name) ? 2 : 1) * (longer ? Math.round(p.s
 export function buildFlow({ minutes = 15, prefs = null } = {}) {
   const m = Math.max(10, Math.min(60, minutes));
   const longer = m >= 30; // longer sessions hold each pose longer
+  if (noFloor(prefs)) return standingFlow(m, longer, prefs);
   const ok = FLOW.filter((p) => !hardOn(prefs, p.name));
   const kept = new Set(ok.filter((p) => p.keep));
   let total = [...kept].reduce((t, p) => t + flowSec(p, longer), 0);
@@ -144,3 +155,23 @@ export function buildFlow({ minutes = 15, prefs = null } = {}) {
 
 // "20 min yoga", "stretch", "拉伸", "瑜伽": a yoga & stretch session.
 export const FLOW_WORDS = /\b(?:yoga|stretch|stretches|stretching|mobility|flexibility)\b|瑜伽|拉伸|伸展/;
+
+// Yoga & stretch all on your feet, for "no floor work". Goes round the list again for long sessions.
+function standingFlow(m, longer, prefs) {
+  const ok = STANDING_FLOW.filter(([name]) => !hardOn(prefs, name)).map(([name, sec]) => ({ name, sec }));
+  const list = [];
+  let total = 0;
+  for (const p of ok) {
+    if (total + flowSec(p, longer) > m * 60) break;
+    list.push(p); total += flowSec(p, longer);
+  }
+  // Longer sessions: hold each pose for a second round instead of adding floor poses.
+  const rounds = Math.max(1, Math.min(3, Math.floor((m * 60) / Math.max(1, total))));
+  return {
+    kind: 'flow', minutes: m, equipment: 'bodyweight', focus: 'flow', level: null, goal: null,
+    exercises: list.map((p) => {
+      const sec = longer ? Math.round(p.sec * 1.5 / 5) * 5 : p.sec;
+      return { name: p.name, dose: `${rounds * (each(p.name) ? 2 : 1)} × ${sec}s` };
+    }),
+  };
+}

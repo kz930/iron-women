@@ -1,6 +1,7 @@
 import { fixTypos } from './typos.js';
 import { foodSafety } from './foodSafety.js';
 import { healthNote } from './health.js';
+import { quickAnswer } from './answers.js';
 import { moveKeyFor, parseMovePrefs, mergeMovePrefs, avoids, likes, hasMovePrefs, describeMovePrefs, MOVE_HINT, STRENGTHEN, areaWord, SORE } from './movePrefs.js';
 import { infoFor, howToMove } from './exercises.js';
 import { warmupFor, cooldownFor, mobMinutes, buildFlow, FLOW_WORDS } from './mobility.js';
@@ -196,12 +197,12 @@ export function parseRequest(text) {
   else if (HOME.test(t) || AWAY.test(t)) equipment = 'bodyweight';
 
   let focus = null;
-  if (/full|total|whole[ -]?body|everything|all over|全身/.test(t)) focus = 'full';
+  if (/\bfull[- ]?body\b|\bfull\b(?=\s*(?:\d|$|workout|session|routine))|^full$|\btotal[- ]?body\b|\bwhole[- ]?body\b|\beverything\b|\ball over\b|全身/.test(t)) focus = 'full';
   else if (/\bback\b|\blats?\b|posture|背部|练背|后背/.test(t)) focus = 'back'; // before legs, so "lower back" is a back day
-  else if (/\blegs?\b|lower|glutes?|booty|butt|thighs?|腿|臀|下半身/.test(t)) focus = 'lower';
+  else if (/\blegs?\b|\blower(?:[- ]?body)?\b(?!\s+(?:my|blood|cholesterol|stress|calories|sugar|weight))|\bglutes?\b|\bbooty\b|\bbutt\b|\bthighs?\b|腿|臀|下半身/.test(t)) focus = 'lower';
   else if (/upper|上半身|上肢/.test(t)) focus = 'upper';
-  else if (/\barms?\b|chest|shoulders?|triceps?|biceps?|push|手臂|胳膊|肩|胸/.test(t)) focus = 'arms';
-  else if (/\bcore\b|\babs?\b|stomach|belly|核心|腹|肚子/.test(t)) focus = 'core';
+  else if (/\barms?\b|\bchest\b|\bshoulders?\b|\btriceps?\b|\bbiceps?\b|\bpush(?:[- ]?ups?)?\b|手臂|胳膊|肩|胸/.test(t)) focus = 'arms';
+  else if (/\bcore\b|\babs?\b|\bstomach\b|\bbelly\b|核心|腹|肚子/.test(t)) focus = 'core';
 
   return { minutes, equipment, focus };
 }
@@ -327,6 +328,11 @@ const FOOD_FAQ = [
     "Cheap, healthy staples 💸\n• Eggs, canned tuna, beans and lentils for protein\n• Rice, oats and potatoes\n• Frozen vegetables and bananas\n• Peanut butter and plain yogurt\nTry eggs and rice with frozen veggies, or lentil soup. Text MEALS for a full day, or tell me what you have, like \"I have eggs and rice\"."],
 ];
 
+// "what reminders do I have?", "show my reminders": a question, never an off switch.
+export const REMINDER_ASK = /^(?:(?:what|which) (?:reminders?|check-?ins?|notifications?) (?:do i have|are (?:on|set)|did i set)|(?:show|list|see|check)(?: me)? (?:my )?(?:reminders?|check-?ins?)|my (?:reminders?|check-?ins?)|(?:do i have|are there) (?:any )?(?:reminders?|check-?ins?)(?: on| set)?|when (?:are|is) my (?:reminders?|check-?ins?)|我(?:有|设了)(?:哪些|什么)提醒|提醒(?:有哪些|是几点))[?？!.]*$/;
+
+const BURN_Q = /\b(?:how many|how much)\b.*\b(?:calories|cals?|kcal)\b.*\bburn(?:ed|t)?\b|\b(?:calories|cals?) (?:i )?burn(?:ed|t)\b|\bwhat did i burn\b|消耗了?多少|燃烧了?多少/;
+
 const STATS_ASK = /\b(stats|streak|progress)\b|^how am i doing|^how('?s| is) my (week|progress)|我(练|做)得怎么样|我的进度/;
 const statsText = (state, today) => `Streak: ${plural(state.streak, 'day')} 🔥 · Workouts: ${state.total}${weekLine(state, today)} · Level ${state.level}/5\nText DASHBOARD for your charts: today, week, month and trend.`;
 
@@ -437,6 +443,8 @@ function weekStartKey(today) {
 }
 
 function feedbackOf(t) {
+  if (/太难|太累|简单点/.test(t)) return -1;
+  if (/太简单|太轻松|难一点/.test(t)) return 1;
   if (/too easy|easy|more|harder/.test(t)) return 1;
   if (/too hard|hard|tough|tired|exhausted|easier|less/.test(t)) return -1;
   return 0;
@@ -450,7 +458,7 @@ function levelChangeText(state, from, to, dir) {
     if (dir < 0) return `You're at the easiest level (${to}/5) already. Try a shorter one, like 15 min, and rest as long as you need.`;
     return null;
   }
-  const head = to > from ? `Level ${to}/5 next time 💪` : `Level ${to}/5 next time, a bit lighter 👍`;
+  const head = to > from ? `Level ${to}/5 next time 💪` : `Next time is a bit lighter: level ${to}/5 👍`;
   const w = state.active?.kind === 'flow' ? state.lastWorkout : state.active ?? state.lastWorkout;
   if (!w?.minutes) return `${head} ${to > from ? 'A few more times per move and longer holds.' : 'A few fewer times per move and shorter holds.'}`;
   const args = { minutes: w.minutes, equipment: w.equipment ?? 'bodyweight', focus: w.focus ?? 'full', seed: state.total, goal: state.profile?.goal ?? w.goal ?? null, prefs: state.moves };
@@ -508,7 +516,7 @@ function handleReminderCommands(state, t, { now, tz, mealId, mealUrl }) {
       (wasOn ? '' : '\nWant a morning plan and a 9 pm summary too? Text REMINDERS ON.') + '\nText NO WORKOUT REMINDER to stop.' };
   }
 
-  if (/^(reminders?|check-?ins?|notifications?)$/.test(t)) return { intent: 'reminders', text: status() };
+  if (/^(reminders?|check-?ins?|notifications?)$/.test(t) || REMINDER_ASK.test(t)) return { intent: 'reminders', text: status() };
   if (/^((reminders?|check-?ins?) on|yes reminders|turn on reminders)$/.test(t)) {
     r.on = true; r.morning ??= 8 * 60; r.evening ??= 21 * 60;
     return { intent: 'reminders', text: '✅ ' + status() };
@@ -970,8 +978,8 @@ function handleFood(state, t, now, { mealId = null, mealUrl = null, listUrl = nu
     return { intent: 'diet', text: 'Cleared ✅ I\'ll suggest all foods again. Tell me anytime what you don\'t eat, like "no fish".' };
   }
   // Diet and allergies: "I'm vegetarian", "no fish", "allergic to eggs"
-  if (/vegan|vegetarian|pescatarian|pescetarian|allerg|intoleran|can'?t eat|cannot eat|don'?t eat|no meat/.test(t) ||
-      (/^\s*(no|without|i hate|i don'?t like|i do not like|i dislike)\s/.test(t) && !WORKOUT_WORDS.test(t))) {
+  if (/vegan|vegetarian|pescatarian|pescetarian|allerg|intoleran|can'?t eat|cannot eat|don'?t eat|no meat|\b(?:gluten|dairy|nut|egg|soy)[- ]free\b|\bceliac\b|乳糖不耐|麸质/.test(t) ||
+      (/^\s*(no|without|i hate|i don'?t like|i do not like|i dislike)\s/.test(t) && !WORKOUT_WORDS.test(t) && !parseMovePrefs(t))) {
     const d = parseDiet(t);
     if (d) {
       f.avoid = {
@@ -1083,7 +1091,7 @@ export function handle(prev, text, opts = {}) {
   return second.intent === 'unknown' ? first : second;
 }
 
-function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', workoutId = null, workoutUrl = null, mealId = null, mealUrl = null, listUrl = null, dashId = null, dashUrl = null } = {}) {
+function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', workoutId = null, workoutUrl = null, mealId = null, mealUrl = null, listUrl = null, dashId = null, dashUrl = null, siteUrl = null, number = null } = {}) {
   const state = structuredClone(prev ?? newState());
   let raw = String(text ?? '').trim().slice(0, 500);
   let t = raw.toLowerCase();
@@ -1178,6 +1186,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       const keep = state.homeKit ? ` I still remember your ${KIT_LABEL[state.homeKit]} for next time.` : '';
       return out('plan', `No problem, here it is with no equipment.${keep}\n\n` + formatWorkout(workout, false, workoutId && workoutUrl ? workoutUrl(workoutId) : null));
     }
+    if (a) return out('plan', 'Good news: this one already needs no equipment 👍\n\n' + formatWorkout(a, false, a.id && workoutUrl ? workoutUrl(a.id) : null));
     state.pending = { equipment: 'bodyweight', focus: parseRequest(raw).focus };
     return out('ask_minutes', 'OK, no equipment this time. How many minutes do you have? (10 to 90)');
   }
@@ -1252,9 +1261,21 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
   // "what do you know about me": her settings, which are exactly what is remembered.
   if (/^(?:what do you (?:know|remember) about me|what do you have on me|what have you saved|my info|你记得我什么|你知道我什么)[?？!.]*$/.test(t)) { t = 'settings'; raw = 'settings'; }
 
+  // "reset everything", "start over": say what each reset does. Deleting needs her exact words.
+  if (/^(?:reset|restart|clear|wipe|erase)(?: (?:everything|all|it all|my profile))?[.!]*$|^start (?:over|fresh|again)[.!]*$|^(?:重新开始|全部重置|清空)$/.test(t) && !/^(?:reset|clear) (?:food|moves|pantry|fridge)/.test(t)) {
+    return out('reset_help', 'Here is how to start fresh:\n• RESET FOOD: clears your food needs and style\n• CLEAR MOVES: clears moves you avoid or like\n• NO REMINDERS: stops daily texts\n• DELETE MY DATA: erases your height, weight and age\nText the one you want.');
+  }
+
+  // "how bad is that?", "did I ruin it?" right after a food log: calm, plain words.
+  if (/^(?:how bad (?:is|was) (?:that|it|this)|is (?:that|it|this) bad|was (?:that|it) bad|did i (?:ruin|mess up|blow)(?: it| everything| my diet| my progress)?|i (?:ruined|messed up|blew) (?:it|everything|my diet))[?？!.]*$/.test(t)) {
+    return out('reassure', "Not bad at all 💛 One meal or one night never undoes your progress. What counts is what you do most days.\nNo need to make up for it: just eat normally today, with protein and veggies, and drink water. A walk helps too.");
+  }
+
   // Food questions with a short, direct answer (the full menu is one text away).
   const faq = FOOD_FAQ.find(([re]) => re.test(t));
   if (faq) return out('food_faq', faq[1]);
+  const quick = !state.onboarding || !/^\s*\d/.test(t) ? quickAnswer(t, { number, siteUrl }) : null;
+  if (quick) return out('answer', quick);
 
   // "what is this?", "how does this work?", "I'm new, how do I start?": a short hello with what to try first.
   if (/^(?:hi |hey |hello )?(?:i'?m new(?: here)?[,.!]? ?)?(?:how do i (?:start|begin|get started)|where do i (?:start|begin)|i'?m new(?: here)?)[?？!.]*$|^我是新手|^怎么开始/.test(t) ||
@@ -1328,6 +1349,13 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
   // Height, weight and age sent outside setup: save them and give the daily targets, like CALORIES does.
   if (!state.onboarding && fullBodyStats(t)) { state.onboarding = 'body'; state.bodyOnly = true; }
   const inSetup = ['body', 'pace', 'diet', 'style', 'reminders'].includes(state.onboarding);
+  // "I had a big mac and fries" in the middle of a setup question: log it, then ask the same question again.
+  const stepQ = { goal: GOAL_Q, experience: EXPERIENCE_Q, days: DAYS_Q, body: BODY_Q, style: STYLE_Q, reminders: REMIND_Q, diet: DIET_Q,
+    pace: state.profile?.goal ? paceQ(state.profile.goal) : null }[state.onboarding];
+  if (stepQ && /\b(?:i (?:just )?(?:ate|had)|i'?ve (?:just )?(?:eaten|had)|for (?:breakfast|lunch|dinner)|ate (?:a|an|some|\d))\b|我(?:刚)?吃了/.test(t) && !/^\s*[1-6]\b/.test(t)) {
+    const logged = handleFoodLog(state, t, { date: local.date });
+    if (logged && /^eatlog/.test(logged.intent)) return out(logged.intent, logged.text, `Now back to my question:\n${stepQ}`);
+  }
   if (!inSetup) {
     const daily = handleReminderCommands(state, t, { now, tz, mealId, mealUrl });
     if (daily) return out(daily.intent, daily.text);
@@ -1357,7 +1385,9 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       // "weak core" names a body part but is not a workout request; "20 min, weak core" is.
       // "bad shoulder" or "bad back" names a body part too, but it is not a workout request.
       const bodyTalk = mp.strengthen?.length || mp.more?.length || (mp.avoid ?? []).some((k) => ['knees', 'wrists', 'back', 'shoulders', 'neck', 'hips', 'ankles'].includes(k));
-      const alsoWorkout = !setupQ && (req.minutes != null || req.equipment || (req.focus && !bodyTalk && !mp.avoid?.length && !mp.like?.length));
+      const alsoWorkout = !setupQ && (req.minutes != null || (req.focus && !bodyTalk && !mp.avoid?.length && !mp.like?.length));
+      // "no floor work, I'm in an office": a place but no time yet. Confirm, then ask the time.
+      const askTime = !setupQ && !state.active && req.equipment && req.minutes == null;
       if (!alsoWorkout) {
       const said = describeMovePrefs({ avoid: mp.avoid, like: mp.like, cardio: mp.cardio });
       const areas = (mp.strengthen ?? []).map(areaWord);
@@ -1380,6 +1410,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
         state.active = workout;
         return out('plan', `${got}\n\nHere's your workout again with that change:\n\n` + formatWorkout(workout, false, workoutId && workoutUrl ? workoutUrl(workoutId) : null));
       }
+      if (askTime) { state.pending = { equipment: req.equipment, focus: req.focus ?? null }; return out('moves', `${got}\nHow many minutes do you have? (10 to 90)`); }
       return out('moves', andSetup(got));
       }
     }
@@ -1410,6 +1441,14 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       return out(fresh ? 'dashboard_new' : 'dashboard',
         (fresh ? '🔒 New private link. The old one no longer works.\n' : '📊 Your progress: today, this week and this month.\n') +
         (url ?? '') + '\nOnly people with this link can see it. Text NEW LINK anytime to change it.');
+    }
+    // "how many calories did I burn?": what today's workouts and logged moves burned.
+    if (BURN_Q.test(t)) {
+      const ws = state.days?.[local.date]?.workouts ?? [];
+      const hide = state.profile?.hideNumbers;
+      if (!ws.length) return out('burned', 'Nothing logged yet today. Finish a workout and text DONE, or tell me what you did, like "walked 30 min".');
+      const kcal = ws.reduce((a, w) => a + (w.kcal ?? 0), 0);
+      return out('burned', `🔥 Today: ${ws.map((w) => `${w.type} ${w.minutes} min`).join(', ')}${hide ? '' : `\nAbout ${fmtN(kcal)} cal burned. It's an estimate${state.profile?.body?.weightKg ? '' : ', and it gets closer if you text your height, weight and age'}.`}`);
     }
     const logged = handleFoodLog(state, t, { date: local.date });
     if (logged) return out(logged.intent, logged.text);
@@ -1676,7 +1715,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
 
   if (STATS_ASK.test(t)) return out('stats', statsText(state, today));
 
-  if (/^(too easy|too hard|easier|harder)$/.test(t)) {
+  if (/^(?:(?:it was |that was |this is |it'?s |way )?(?:too easy|too hard|easier|harder)(?: please)?|太难了?|太简单了?|太累了|简单点|难一点|太轻松了?)[.!！]*$/.test(t)) {
     const before = state.level, dir = feedbackOf(t);
     state.levelTuned = true;
     state.level = Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, state.level + dir));
@@ -1695,8 +1734,11 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     return out('plan', note + formatFlow(workout, workoutId && workoutUrl ? workoutUrl(workoutId) : null));
   }
 
-  if (asksWorkout || state.pending) {
-    const minutes = req.minutes ?? null;
+  // Right after a workout, "legs" or "abs" changes the focus and keeps her time and place.
+  const refocus = !state.pending && req.minutes == null && req.focus && act && act.kind !== 'flow' && t.split(/\s+/).length <= 5;
+  if (asksWorkout || state.pending || refocus) {
+    const minutes = req.minutes ?? (refocus ? act.minutes : null);
+    if (refocus && req.equipment == null) state.pending = { equipment: act.equipment, ...(act.homeKit ? { homeKit: true } : {}) };
     const where = parsePlace(t);
     let equipment = req.equipment ?? state.pending?.equipment ?? null;
     let homeKit = Boolean(state.pending?.homeKit);

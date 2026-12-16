@@ -30,6 +30,11 @@ export function parseBody(text, known = {}) {
     const a = Number(m[1] ?? m[2]);
     return a >= 10 && a <= 99 ? { age: a } : null;
   });
+  // Height in feet with a bare weight ("5'6, 150, 28"): the weight is in pounds.
+  if (out.heightCm && /\d\s*(?:'|ft|feet|foot)/.test(String(text)) && !out.weightKg && !known.weightKg) {
+    const lb = (t.match(/\b\d{2,3}\b/g) ?? []).map(Number).find((n) => n >= 80 && n <= 450);
+    if (lb) { out.weightKg = Math.round(lb * 0.4536 * 10) / 10; t = t.replace(new RegExp(`\\b${lb}\\b`), ' '); }
+  }
   // Bare numbers: a height in cm (130 to 220) or an age (10 to 99), when the unit was left out.
   for (const n of (t.match(/\b\d{2,3}\b/g) ?? []).map(Number)) {
     if (!out.heightCm && !known.heightCm && n >= 130 && n <= 220) out.heightCm = n;

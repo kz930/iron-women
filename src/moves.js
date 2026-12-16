@@ -3,10 +3,12 @@
 
 // Rough calories per kg per hour (MET values from the Compendium of Physical Activities).
 const ACTIVITIES = [
+  { type: 'Treadmill', met: 6, re: /\btreadmill\b/ },
+  { type: 'Jump rope', met: 11, re: /\b(?:jump(?:ed|ing)? ?rope|skipping rope|skipped rope)\b/ },
   { type: 'Run', met: 9.8, re: /\b(ran|run|running|jog(?:ged|ging)?)\b/ },
   { type: 'Walk', met: 3.5, re: /\b(walk(?:ed|ing)?|steps)\b/ },
   { type: 'Hike', met: 6, re: /\bhik(?:e|ed|ing)\b/ },
-  { type: 'Cycling', met: 7.5, re: /\b(bik(?:e|ed|ing)|cycl(?:e|ed|ing)|rode)\b/ },
+  { type: 'Cycling', met: 7.5, re: /\b(bik(?:e|ed|ing)|cycl(?:e|ed|ing)|rode|exercise bike|stationary bike)\b/ },
   { type: 'Spin', met: 8.5, re: /\b(spin|peloton)\b/ },
   { type: 'Swim', met: 7, re: /\bsw(?:im|am|imming)\b/ },
   { type: 'Yoga', met: 2.8, re: /\byoga\b/ },
@@ -15,19 +17,19 @@ const ACTIVITIES = [
   { type: 'Strength', met: 5, re: /\b(lift(?:ed|ing)?|weights?|strength|gym|leg day|upper body|lower body|squats|push-?ups|lunges|burpees|sit-?ups|abs|core)\b/ },
   { type: 'Dance', met: 5, re: /\b(danc(?:e|ed|ing)|zumba)\b/ },
   { type: 'Boxing', met: 9, re: /\b(box(?:ed|ing)|kickboxing)\b/ },
-  { type: 'Rowing', met: 7, re: /\brow(?:ed|ing)\b/ },
+  { type: 'Rowing', met: 7, re: /\brow(?:ed|ing)\b|\brower\b|\browing machine\b/ },
   { type: 'Climbing', met: 8, re: /\b(climb(?:ed|ing)?|boulder(?:ed|ing)?)\b/ },
-  { type: 'Stairs', met: 8, re: /\b(stairs|stairmaster|stair climber)\b/ },
+  { type: 'Stairs', met: 8, re: /\b(stairs|stair ?master|stair climber|stepper)\b/ },
   { type: 'Elliptical', met: 5, re: /\belliptical\b/ },
   { type: 'Tennis', met: 7, re: /\b(tennis|pickleball|badminton)\b/ },
   { type: 'Sports', met: 6.5, re: /\b(basketball|soccer|volleyball|football)\b/ },
 ];
 
 // Minutes per km at an easy pace, for distances.
-const PACE_MIN_PER_KM = { Run: 6.5, Walk: 12, Hike: 15, Cycling: 3, Spin: 3, Swim: 25, Rowing: 5, Elliptical: 7 };
+const PACE_MIN_PER_KM = { Treadmill: 8, Run: 6.5, Walk: 12, Hike: 15, Cycling: 3, Spin: 3, Swim: 25, Rowing: 5, Elliptical: 7 };
 
 // It must sound done, not asked for: "I have 30 minutes, want legs" is a workout request.
-const DONE_CUE = /\b(ran|jogged|walked|hiked|swam|biked|cycled|rode|rowed|danced|lifted|climbed|boxed|did|went|played|finished|completed|just|today i|this morning i|logged?)\b/;
+const DONE_CUE = /\b(ran|jogged|jumped|skipped|walked|hiked|swam|biked|cycled|rode|rowed|danced|lifted|climbed|boxed|did|went|played|finished|completed|just|today i|this morning i|logged?)\b/;
 const ASKING = /\?|\b(want|wanna|give me|can you|could you|plan|workout for|i have \d+|i've got \d+|i got \d+ ?min)\b/;
 
 // Reps of a move she did on her own: "did 50 pushups", "100 squats and 30 sit-ups done".
@@ -61,7 +63,7 @@ export function parseMove(t) {
   if (reps && !/\b(min|mins|minutes?|hours?|hrs?)\b/.test(t)) return reps;
   if (ASKING.test(t) || !DONE_CUE.test(t)) return null;
   // "did a 5k" with no other word is a run; "walked 5k" is a walk.
-  const act = ACTIVITIES.find((a) => a.re.test(t)) ?? (/\b(5k|10k)\b/.test(t) ? ACTIVITIES[0] : null);
+  const act = ACTIVITIES.find((a) => a.re.test(t)) ?? (/\b(5k|10k)\b/.test(t) ? ACTIVITIES.find((a) => a.type === 'Run') : null);
   if (!act) return null;
   let minutes = null;
   const h = t.match(/(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hours?)\b(?:\s*(?:and\s*)?(\d+)\s*(?:m|min|mins|minutes?)\b)?/);

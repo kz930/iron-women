@@ -99,7 +99,22 @@ export function parseEatOut(text) {
   // A plain salad next to a main dish is a side salad, not a big restaurant salad.
   const side = found.find((i) => i.name === 'salad');
   if (side && found.length > 1) Object.assign(side, { name: 'side salad', kcal: 100 * side.qty, protein: 2 * side.qty });
-  return found.sort((a, b) => a.at - b.at).map(({ at, ...i }) => i);
+  const items = found.sort((a, b) => a.at - b.at).map(({ at, ...i }) => i);
+  items.rest = t; // what is left once the known dishes are taken out
+  return items;
+}
+
+// Words left over that may be a dish we don't know ("big mac" in "a big mac and fries").
+const FILLER = new Set(('i im i\'m had have ate eat eating eaten just a an the and with for of some my me breakfast lunch dinner brunch snack snacks dessert today tonight ' +
+  'last night yesterday this morning afternoon evening at from on side small large big medium regular cup cups glass glasses slice slices piece pieces ' +
+  'bowl bowls plate plates also plus then too drank drink drinking was were it its cal cals calories kcal about around like half whole extra little bit ' +
+  'got grabbed ordered made cooked homemade home out place restaurant usual same again later after before during workout gym really so very ' +
+  'one two three four five six couple few lot lots any much more less only no not but or').split(' '));
+const fillerOnly = (s) => !String(s).replace(/[^a-z' ]/g, ' ').split(/\s+/).some((w) => w.length >= 3 && !FILLER.has(w));
+// A part of the message ("a big mac", split at "and", commas, "with") where no known dish was found.
+export function unknownFood(text) {
+  return String(text ?? '').toLowerCase().split(/,|;|&|\+|\band\b|\bwith\b|\bplus\b|\bthen\b/)
+    .some((part) => !parseEatOut(part).length && !fillerOnly(part));
 }
 
 export function describeItem(i) {

@@ -64,6 +64,8 @@ const MOVES = {
   'step-ups': { word: /\bstep[- ]?ups?\b/, moves: /step-up/i },
   'mountain climbers': { word: /\bmountain climbers?\b/, moves: /mountain climbers/i },
   'glute bridges': { word: /\b(glute )?bridges?\b|\bhip thrusts?\b/, moves: /bridge|hip thrust/i },
+  // "no floor work" (an office, a dress, a dirty floor): only moves done standing, or against a wall or a chair.
+  'floor moves': { word: /\bfloor(?: work| moves?| exercises?| stuff)?\b|\blying down\b|\bget(?:ting)? (?:down )?on the floor\b|\bon the ground\b|地上|趴着|躺着/, moves: /plank|(?<!wall |counter |incline )push-up|crunch|sit-up|dead bug|bridge|bird dog|superman|snow angel|mountain climber|cat-cow|child'?s pose|clamshell|side-lying|leg raise|russian twist|bicycle|v-up|cobra|knees-to-chest|figure-4|floor press|hip thrust|thread the needle|happy baby|supine|prone|lying|spinal twist|butterfly/i },
 };
 const CARDIO_WORD = /\b(running|run|jogging|jog|cardio)\b/;
 
@@ -79,6 +81,7 @@ function itemsIn(phrase) {
     if (key) found.moves.push(key);
     else if (CARDIO_WORD.test(p)) found.cardio = true;
     else if (Object.values(BODY).some((b) => b.said.test(p))) continue; // "no jumping, bad knees": the knees are read on their own
+    else if (/^(?:i'?m|i am|im|at|in|it'?s|because|since)\b.{0,30}\b(?:office|work|desk|hotel|dress|skirt|apartment|neighbou?rs?|downstairs|carpet|dirty|outside|park|kids?|baby)\b/.test(p)) continue; // the reason, not a move
     else return null; // a word that is not a move (maybe food): not ours
   }
   return found.moves.length || found.cardio ? found : null;

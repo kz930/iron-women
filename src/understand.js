@@ -3,7 +3,9 @@ import { foodSafety } from './foodSafety.js';
 import { parseReps } from './moves.js';
 import { fullBodyStats } from './body.js';
 import { healthNote } from './health.js';
+import { quickAnswer } from './answers.js';
 import { howToMove } from './exercises.js';
+import { REMINDER_ASK } from './brain.js';
 import { parseMove } from './moves.js';
 import { parseDiet } from './food.js';
 // Understand everyday messages: an open model on Nebius turns what she wrote into one or two of the
@@ -57,7 +59,7 @@ If a message mixes a command and a question, give the command. If unsure, reply 
 const CJK = /[㐀-鿿]/;
 
 // Short words the rules already know in both languages: a greeting, stretch, warm-up or cool-down.
-const RULES_KNOW = /^(?:what do you (?:know|remember) about me|(?:i'?m new(?: here)?[,.!]? ?)?(?:how do i (?:start|begin|get started)|where do i (?:start|begin))|what should i eat after (?:a |my )?workout|high[- ]protein snacks|(?:so )?(?:what(?:'s| is) this|what are you|who are you|how (?:do|does) (?:you|this|it) work|how (?:do i|to) use (?:this|you|it)|what can you do|what do you do|这是什么|你是谁|怎么用|你能做什么)[?？!.]*|tone up|get toned|lose fat|build muscle|hi|hello|hey|start|stretch|yoga|warm ?up|cool ?down|你好|您好|嗨|哈喽|哈啰|开始|在吗|拉伸|伸展|瑜伽|热身|放松)[\s!！.。~～呀啊吧呢?？]*$/i;
+const RULES_KNOW = /^(?:(?:it was |that was |way )?(?:too easy|too hard)|太难了?|太简单了?|太累了|太轻松了?|reset everything|reset all|start over|how bad (?:is|was) (?:that|it)|is (?:that|it) bad|did i ruin (?:it|everything|my diet|my progress)|what do you (?:know|remember) about me|(?:i'?m new(?: here)?[,.!]? ?)?(?:how do i (?:start|begin|get started)|where do i (?:start|begin))|what should i eat after (?:a |my )?workout|high[- ]protein snacks|(?:so )?(?:what(?:'s| is) this|what are you|who are you|how (?:do|does) (?:you|this|it) work|how (?:do i|to) use (?:this|you|it)|what can you do|what do you do|这是什么|你是谁|怎么用|你能做什么)[?？!.]*|tone up|get toned|lose fat|build muscle|hi|hello|hey|start|stretch|yoga|warm ?up|cool ?down|你好|您好|嗨|哈喽|哈啰|开始|在吗|拉伸|伸展|瑜伽|热身|放松)[\s!！.。~～呀啊吧呢?？]*$/i;
 
 // Natural sentences go to the model first; short exact commands ("workout 6pm", "too easy", "2") and setup answers don't.
 export function shouldUnderstand(text, state) {
@@ -68,6 +70,10 @@ export function shouldUnderstand(text, state) {
   if (/\b(are you (?:a )?(?:real|human|a person|a bot|a robot|an? ai)|is this (?:a )?(?:real person|human|a bot|ai)|is my (?:data|info|information|privacy)|do you (?:store|save|keep|sell) my|privacy)\b|你是(?:真人|机器人)|是真人吗|隐私/i.test(t)) return false; // honest, fixed answers
   if (fullBodyStats(t)) return false;
   if (healthNote(t)) return false;
+  if (quickAnswer(t)) return false; // a common question with a fixed, careful answer
+  if (REMINDER_ASK.test(t.toLowerCase().trim())) return false;
+  if (/\bburn(?:ed|t)?\b.*[?？]?$/i.test(t) && /calor|cals?\b|kcal/i.test(t) || /消耗了?多少/.test(t)) return false; // today's burn: the rules have the numbers
+  if (/\b(?:last night|yesterday)\b|昨晚|昨天/i.test(t) && /\b(?:had|ate|drank)\b|吃了|喝了/i.test(t) && t.split(/\s+/).length <= 14) return false; // yesterday's food: the rules log it on yesterday // asking about reminders must never turn them off
   if (/\b(?:cheap|budget|affordable|inexpensive)\b.*\b(?:meals?|food|eating|groceries)\b|\bon a budget\b|\bpost[- ]workout (?:meal|food|snack)/i.test(t)) return false; // food questions with a direct answer
   const low = t.toLowerCase();
   if (parseMove(low)) return false; // "did a 45 min pilates class": the rules know the activity and the minutes
@@ -259,6 +265,11 @@ const BODY_WORDS = {
 export function keepHerBody(route, text) {
   if (!route?.commands) return route;
   const commands = route.commands.filter((c) => {
+    // A time zone change needs her to talk about where she lives ("I'm in menopause" is not a place).
+    if (/^time ?zone\b/i.test(String(c)) && !/time ?zone|\blive in\b|\bmoved to\b|\bliving in\b|\bbased in\b|\btraveling to\b|时区|住在|搬到/i.test(String(text))) return false;
+    // An off switch ("REMINDERS OFF", "STOP", "NO SUMMARY") needs a stop word in her own text.
+    if (/\b(?:off|stop|no more|cancel|unsubscribe)\b|^no /i.test(String(c)) && /remind|check-?in|summary|morning|stop|unsubscribe/i.test(String(c))
+        && !/\b(?:off|stop|no|cancel|don'?t|do not|quit|unsubscribe|enough)\b|不要|别|关|停|取消/i.test(String(text))) return false;
     const mp = parseMovePrefs(String(c).toLowerCase());
     const parts = [...(mp?.avoid ?? []), ...(mp?.strengthen ?? [])].filter((k) => BODY_WORDS[k]);
     return parts.every((k) => BODY_WORDS[k].test(String(text)));
