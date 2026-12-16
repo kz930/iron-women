@@ -135,8 +135,10 @@ export function mergeMovePrefs(old, add) {
   return moves;
 }
 
+// "Reverse lunges (each leg)" -> "lunges": the word she can text to skip it for good.
+export const moveKeyFor = (name) => Object.keys(MOVES).find((k) => MOVES[k].moves.test(name)) ?? null;
 const ruleFor = (k) => BODY[k]?.moves ?? MOVES[k]?.moves;
-export const avoids = (prefs, name) => (prefs?.avoid ?? []).some((k) => ruleFor(k)?.test(name));
+export const avoids = (prefs, name) => (prefs?.skipNames ?? []).includes(name) || (prefs?.avoid ?? []).some((k) => ruleFor(k)?.test(name));
 export const likes = (prefs, name) => (prefs?.like ?? []).some((k) => ruleFor(k)?.test(name));
 export const hasMovePrefs = (prefs) => Boolean(prefs?.avoid?.length || prefs?.like?.length || prefs?.cardio !== undefined || prefs?.strengthen?.length || prefs?.more?.length);
 

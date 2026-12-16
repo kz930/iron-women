@@ -1,5 +1,6 @@
 import { fixTypos } from './typos.js';
-import { parseMovePrefs, mergeMovePrefs, avoids, likes, hasMovePrefs, describeMovePrefs, MOVE_HINT, STRENGTHEN, areaWord, SORE } from './movePrefs.js';
+import { foodSafety } from './foodSafety.js';
+import { moveKeyFor, parseMovePrefs, mergeMovePrefs, avoids, likes, hasMovePrefs, describeMovePrefs, MOVE_HINT, STRENGTHEN, areaWord, SORE } from './movePrefs.js';
 import { infoFor } from './exercises.js';
 import { warmupFor, cooldownFor, mobMinutes, buildFlow, FLOW_WORDS } from './mobility.js';
 import {
@@ -315,6 +316,9 @@ function safetyLine(exercises) {
   }
   return [];
 }
+
+const STATS_ASK = /\b(stats|streak|progress)\b|^how am i doing|^how('?s| is) my (week|progress)|我(练|做)得怎么样|我的进度/;
+const statsText = (state, today) => `Streak: ${plural(state.streak, 'day')} 🔥 · Workouts: ${state.total}${weekLine(state, today)} · Level ${state.level}/5\nText DASHBOARD for your charts: today, week, month and trend.`;
 
 function formatWorkout(w, assumedEquipment, url) {
   if (w.kind === 'flow') return formatFlow(w, url);
@@ -1065,6 +1069,13 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
   let t = raw.toLowerCase();
   const out = (intent, ...replies) => ({ state, replies, intent });
 
+  // Eating safety first: very low calories, skipping meals, a binge or purging get a calm, safe answer.
+  const eatSafe = foodSafety(t);
+  if (eatSafe) {
+    const setupQ = { goal: GOAL_Q, experience: EXPERIENCE_Q, days: DAYS_Q }[state.onboarding];
+    return out(eatSafe.intent, setupQ ? `${eatSafe.text}\n\n${setupQ}` : eatSafe.text);
+  }
+
   // A photo with no words (app.js passes "[photo]"): the coach cannot see pictures yet.
   if (t === '[photo]') return out('photo', '📷 I can\'t see photos yet, sorry! Tell me in words instead, like:\n"I had a chicken salad for lunch"\n"I have eggs, rice and spinach"\n"30 min at home"');
 
@@ -1133,6 +1144,38 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     }
     state.pending = { equipment: 'bodyweight', focus: parseRequest(raw).focus };
     return out('ask_minutes', 'OK, no equipment this time. How many minutes do you have? (10 to 90)');
+  }
+
+  // Change today's workout: "make it shorter", "swap the squats", "换掉第2个". Only today; nothing is saved.
+  const act = state.active && state.active.kind !== 'flow' ? state.active : null;
+  const shorter = act && /\b(shorter|make it short|less time|quicker one|cut it down|too long)\b|短一点|短点|短一些|太长/.test(t) && !/\d/.test(t);
+  const swapM = act && t.match(/^(?:can you |could you |please )?(?:swap|replace|change|switch)(?: out)? (?:the )?(.+?)(?: please| for something else| for another (?:move|one))?[.!?]*$|^(?:换掉|换一下|换个|不想做)(.+)$/);
+  if (shorter || swapM) {
+    const rebuild = (opts, note) => {
+      const workout = buildWorkout({ minutes: act.minutes, equipment: act.equipment, focus: act.focus, level: act.level, seed: state.total, goal: act.goal, ...opts });
+      if (workoutId) workout.id = workoutId;
+      workout.restSec = (GOALS[workout.goal] ?? GOALS.health).restSec;
+      if (opts.prefs?.skipNames) workout.skipNames = opts.prefs.skipNames;
+      state.active = workout;
+      state.lastWorkout = { minutes: workout.minutes, equipment: workout.equipment, focus: workout.focus };
+      return out('plan', `${note}\n\n` + formatWorkout(workout, false, workoutId && workoutUrl ? workoutUrl(workoutId) : null));
+    };
+    if (shorter) {
+      const minutes = Math.max(10, Math.round(act.minutes / 2 / 5) * 5);
+      if (minutes >= act.minutes) return out('plan_short', `This is already the shortest one (${act.minutes} min). Even 10 minutes counts 💪 Text DONE when you finish.`);
+      return rebuild({ minutes, prefs: { ...(state.moves ?? { avoid: [], like: [] }), ...(act.skipNames ? { skipNames: act.skipNames } : {}) } }, `Sure, here it is in ${minutes} minutes ⏱️`);
+    }
+    const what = (swapM[1] ?? swapM[2]).trim();
+    const num = what.match(/^(?:(?:number|no\.?|move|exercise|#)\s*)?(\d)$|^第?([一二三四五六1-6])个?$/);
+    const zhNum = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6 };
+    const idx = num ? Number(zhNum[num[2]] ?? num[1] ?? num[2]) - 1 : -1;
+    const words = what.replace(/\b(the|one|move|exercise|please)\b/g, '').trim().replace(/s$/, '');
+    const hit = idx >= 0 ? act.exercises[idx] : act.exercises.find((e) => words.length >= 3 && e.name.toLowerCase().includes(words));
+    if (!hit) return out('swap_which', `Which move? Reply with its number, like "swap 2". Today's moves:\n${act.exercises.map((e, i) => `${i + 1}. ${e.name}`).join('\n')}`);
+    const prefs = { ...(state.moves ?? { avoid: [], like: [] }), skipNames: [...(act.skipNames ?? []), hit.name] };
+    const said = shortName(hit.name).replace(/\s*\(.*\)$/, '').toLowerCase();
+    const forGood = moveKeyFor(hit.name);
+    return rebuild({ minutes: act.minutes, prefs }, `Swapped out ${said} ✅ Just for today.${forGood ? ` To skip ${forGood} for good, text "no ${forGood}".` : ''}`);
   }
 
   const req = parseRequest(raw);
@@ -1483,6 +1526,9 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     } else if (workoutRequest) {
       state.onboarding = null;
       state.profile ??= { skipped: true };
+    } else if (SETUP_Q[state.onboarding] && STATS_ASK.test(t)) {
+      // "how am I doing" mid-setup: answer it, then the same question again.
+      return out('stats', `${statsText(state, dateKey(now, tz))}\n\nNow back to my question:\n${SETUP_Q[state.onboarding]}`);
     } else if (state.onboarding === 'goal') {
       const goal = parseGoal(t);
       if (!goal) return out('onboard_retry', 'Please reply 1, 2, 3 or 4.\n' + GOAL_Q);
@@ -1570,9 +1616,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     return out('skip', 'No problem. Rest is part of training. Text me when you want your next workout, or STRETCH for an easy 15 min.');
   }
 
-  if (/\b(stats|streak|progress)\b|^how am i doing|^how('?s| is) my (week|progress)/.test(t)) {
-    return out('stats', `Streak: ${plural(state.streak, 'day')} 🔥 · Workouts: ${state.total}${weekLine(state, today)} · Level ${state.level}/5\nText DASHBOARD for your charts: today, week, month and trend.`);
-  }
+  if (STATS_ASK.test(t)) return out('stats', statsText(state, today));
 
   if (/^(too easy|too hard|easier|harder)$/.test(t)) {
     const before = state.level, dir = feedbackOf(t);

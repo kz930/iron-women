@@ -595,3 +595,34 @@ test('muscle soreness is not an injury: no pain warning on top of the gentle-day
   assert.equal(safetyLevel('膝盖酸痛'), 'pain');
   assert.equal(safetyLevel('my knee hurts'), 'pain');
 });
+
+test('eating safety: very low calories, skipping meals, a binge, purging', () => {
+  assert.equal(chat()('should I eat 800 calories a day').intent, 'food_safety_lowcal');
+  assert.equal(chat()('我想每天只吃800卡').intent, 'food_safety_lowcal');
+  assert.equal(chat()('should I skip dinner to lose weight').intent, 'food_safety_skip');
+  const binge = chat()('I binge ate last night');
+  assert.equal(binge.intent, 'food_safety_binge');
+  assert.doesNotMatch(binge.replies[0], /log|text what you ate/i);
+  assert.match(chat()('I make myself throw up after eating').replies[0], /741741/);
+  assert.equal(chat()('I had pizza').intent, 'eatlog');
+});
+
+test('change today\'s workout: shorter, or swap a move just for today', () => {
+  const say = chat();
+  say('30 min at home');
+  assert.match(say('make it shorter').replies[0], /in 15 minutes/);
+  const before = say('30 min at home').state.active.exercises.map((e) => e.name);
+  const r = say('swap 2');
+  assert.ok(!r.state.active.exercises.some((e) => e.name === before[1]));
+  assert.equal(r.state.moves, undefined, 'nothing saved for good');
+  assert.match(say('swap the squats').replies[0], /Swapped out [\s\S]*"no squats"/);
+});
+
+test('a progress question mid-setup is answered, then the setup goes on', () => {
+  const say = chat();
+  say('hi'); say('30 min at home'); say('done');
+  const r = say('how am I doing');
+  assert.equal(r.intent, 'stats');
+  assert.match(r.replies[0], /back to my question[\s\S]*main goal/);
+  assert.equal(say('2').intent, 'onboard_experience');
+});

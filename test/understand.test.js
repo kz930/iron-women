@@ -320,3 +320,9 @@ test('healed, pregnancy and soreness skip the model', () => {
 test('short Chinese joint pain goes to the rules', () => {
   for (const t of ['膝盖酸痛', '腰疼', '我肩膀不舒服']) assert.equal(shouldUnderstand(t, null), false, t);
 });
+
+test('eating safety and workout changes skip the model', () => {
+  assert.equal(shouldUnderstand('should I eat 800 calories a day', null), false);
+  assert.equal(shouldUnderstand('I binge ate last night', null), false);
+  assert.equal(shouldUnderstand('can you make it shorter', { active: { minutes: 30 } }), false);
+});
