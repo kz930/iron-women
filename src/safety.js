@@ -18,6 +18,9 @@ const PAIN = /\b(?:hurts?|hurting|pain|painful|aches?|aching|achy|injur(?:ed|y|i
 // "no pain", "it doesn't hurt anymore", "pain-free", "no pain no gain": not new pain.
 const NOT_PAIN = /\b(?:no|not|without|never|doesn'?t|don'?t|didn'?t|won'?t|isn'?t|wasn'?t|stopped|no longer|anymore)\b[^.,!?]{0,20}\b(?:pain|hurt|hurts|hurting|ache|aches|aching|injur\w*)\b|\bpain[- ]free\b|\b(?:hurts?|pain|aches?) (?:is )?(?:gone|better|over)\b|不(?:疼|痛)了?|没(?:有)?(?:疼|痛)/;
 
+const SORE_ONLY = /酸痛|好酸|肌肉酸|浑身酸|全身酸|\bdoms\b|\bsore\b|\bachy\b/;
+const INJURY_HINT = /injur|sprain|strain|swollen|swelling|sharp|twisted|tweaked|pulled|knee|back|shoulder|ankle|neck|hip|wrist|受伤|扭伤|拉伤|肿|刺痛|膝|腰|背|肩|脚踝|脖|颈|髋|手腕/;
+
 export const URGENT_REPLY =
   "Please stop and rest right now. Chest pain, trouble breathing or feeling faint can be serious. " +
   "If it is strong or does not pass in a few minutes, call 911 (or your local emergency number). " +
@@ -32,6 +35,8 @@ export function safetyLevel(text) {
   const t = String(text ?? '').toLowerCase();
   if (!t.trim()) return null;
   if (URGENT.some((re) => re.test(t))) return 'urgent';
+  // "全身酸痛", "achy from yesterday": normal muscle soreness, answered on its own (a gentle day), not an injury.
+  if (SORE_ONLY.test(t) && !INJURY_HINT.test(t)) return null;
   if (PAIN.test(t) && !NOT_PAIN.test(t)) return 'pain';
   return null;
 }

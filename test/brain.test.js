@@ -587,3 +587,11 @@ test('healed, pregnancy, postpartum and soreness get safe replies', () => {
   assert.equal(chat()('sore knees').intent, 'moves');
   assert.equal(chat()('my legs are sore, 20 min at home').intent, 'plan');
 });
+
+test('muscle soreness is not an injury: no pain warning on top of the gentle-day reply', async () => {
+  const { safetyLevel } = await import('../src/safety.js');
+  assert.equal(safetyLevel('全身酸痛'), null);
+  assert.equal(safetyLevel('so sore and achy'), null);
+  assert.equal(safetyLevel('膝盖酸痛'), 'pain');
+  assert.equal(safetyLevel('my knee hurts'), 'pain');
+});
