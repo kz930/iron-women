@@ -2,6 +2,10 @@ import { parseMovePrefs, SORE } from './movePrefs.js';
 import { foodSafety } from './foodSafety.js';
 import { parseReps } from './moves.js';
 import { fullBodyStats } from './body.js';
+import { healthNote } from './health.js';
+import { howToMove } from './exercises.js';
+import { parseMove } from './moves.js';
+import { parseDiet } from './food.js';
 // Understand everyday messages: an open model on Nebius turns what she wrote into one or two of the
 // bot's own commands, which the tested rules in brain.js then carry out. Short exact commands skip this.
 // Only the message text is sent (no phone number). If the model is off, slow or unsure, the rules run as before.
@@ -53,7 +57,7 @@ If a message mixes a command and a question, give the command. If unsure, reply 
 const CJK = /[㐀-鿿]/;
 
 // Short words the rules already know in both languages: a greeting, stretch, warm-up or cool-down.
-const RULES_KNOW = /^(?:(?:so )?(?:what(?:'s| is) this|what are you|who are you|how (?:do|does) (?:you|this|it) work|how (?:do i|to) use (?:this|you|it)|what can you do|what do you do|这是什么|你是谁|怎么用|你能做什么)[?？!.]*|tone up|get toned|lose fat|build muscle|hi|hello|hey|start|stretch|yoga|warm ?up|cool ?down|你好|您好|嗨|哈喽|哈啰|开始|在吗|拉伸|伸展|瑜伽|热身|放松)[\s!！.。~～呀啊吧呢]*$/i;
+const RULES_KNOW = /^(?:what do you (?:know|remember) about me|(?:i'?m new(?: here)?[,.!]? ?)?(?:how do i (?:start|begin|get started)|where do i (?:start|begin))|what should i eat after (?:a |my )?workout|high[- ]protein snacks|(?:so )?(?:what(?:'s| is) this|what are you|who are you|how (?:do|does) (?:you|this|it) work|how (?:do i|to) use (?:this|you|it)|what can you do|what do you do|这是什么|你是谁|怎么用|你能做什么)[?？!.]*|tone up|get toned|lose fat|build muscle|hi|hello|hey|start|stretch|yoga|warm ?up|cool ?down|你好|您好|嗨|哈喽|哈啰|开始|在吗|拉伸|伸展|瑜伽|热身|放松)[\s!！.。~～呀啊吧呢?？]*$/i;
 
 // Natural sentences go to the model first; short exact commands ("workout 6pm", "too easy", "2") and setup answers don't.
 export function shouldUnderstand(text, state) {
@@ -61,7 +65,16 @@ export function shouldUnderstand(text, state) {
   const t = String(text ?? '').trim();
   if (RULES_KNOW.test(t)) return false;
   if (foodSafety(t)) return false;
-  if (fullBodyStats(t)) return false; // "I'm 5'4, 140 lb, 30": saved by the rules
+  if (/\b(are you (?:a )?(?:real|human|a person|a bot|a robot|an? ai)|is this (?:a )?(?:real person|human|a bot|ai)|is my (?:data|info|information|privacy)|do you (?:store|save|keep|sell) my|privacy)\b|你是(?:真人|机器人)|是真人吗|隐私/i.test(t)) return false; // honest, fixed answers
+  if (fullBodyStats(t)) return false;
+  if (healthNote(t)) return false;
+  if (/\b(?:cheap|budget|affordable|inexpensive)\b.*\b(?:meals?|food|eating|groceries)\b|\bon a budget\b|\bpost[- ]workout (?:meal|food|snack)/i.test(t)) return false; // food questions with a direct answer
+  const low = t.toLowerCase();
+  if (parseMove(low)) return false; // "did a 45 min pilates class": the rules know the activity and the minutes
+  if (parseMovePrefs(low) && low.split(/\s+/).length <= 8) return false; // "I can't do push-ups", "no burpees": the rules keep the exact move
+  if (/^(?:i (?:just )?(?:got|bought|have|own)|i'?ve got|got)\b.*\b(?:dumbbells?|weights|bands?)\b/.test(low)) return false; // what she has at home
+  if (/\b(?:don'?t eat|allergic|intolerant|vegan|vegetarian|pescatarian|dairy[- ]free)\b/.test(low) && parseDiet(low)) return false; // food needs // a health condition: the careful, fixed answer
+  if (howToMove(t.toLowerCase())) return false; // how-to for a move: the rules know the real steps // "I'm 5'4, 140 lb, 30": saved by the rules
   if (parseReps(t.toLowerCase())) return false; // "did 50 pushups": the rules log it exactly
   if (state?.active && /\b(shorter|make it short|less time|too long|swap|replace|switch out)\b|短一点|短点|太长|换掉|换一下/i.test(t)) return false; // change today's workout // eating safety: always the careful, fixed answer
   const mp = parseMovePrefs(t);
@@ -104,7 +117,7 @@ export async function understand({ fetchImpl, baseUrl, apiKey, model, text, just
     messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: String(text).slice(0, 500) + note }],
   });
   if (!res.ok) return { route: null, telemetry: res.telemetry, error: res.error };
-  return { route: keepHerLimits(keepHerNumbers(parseRoute(res.text), text), text), telemetry: res.telemetry };
+  return { route: keepHerBody(keepHerLimits(keepHerNumbers(parseRoute(res.text), text), text), text), telemetry: res.telemetry };
 }
 
 // A minute count or amount the model wrote must be one she wrote. Times like "7am" may come from words ("早上7点").
@@ -235,4 +248,20 @@ async function translateOnce({ fetchImpl, baseUrl, apiKey, model, todo }) {
   } catch {
     return null;
   }
+}
+
+// A body limit ("bad back") must name a body part she wrote. The model sometimes turns
+// "I'm lactose intolerant" or "high blood pressure" into "bad back" or "bad knees".
+const BODY_WORDS = {
+  knees: /knee|膝/i, wrists: /wrist|hand|手腕|手/i, back: /back|spine|腰|背/i, shoulders: /shoulder|肩/i,
+  neck: /neck|脖|颈/i, hips: /hip|髋|胯/i, ankles: /ankle|脚踝/i, pregnancy: /pregnan|expecting|怀孕|孕/i, postpartum: /baby|postpartum|post partum|c-section|birth|产后|生/i,
+};
+export function keepHerBody(route, text) {
+  if (!route?.commands) return route;
+  const commands = route.commands.filter((c) => {
+    const mp = parseMovePrefs(String(c).toLowerCase());
+    const parts = [...(mp?.avoid ?? []), ...(mp?.strengthen ?? [])].filter((k) => BODY_WORDS[k]);
+    return parts.every((k) => BODY_WORDS[k].test(String(text)));
+  });
+  return commands.length ? { commands } : null;
 }

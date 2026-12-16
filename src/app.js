@@ -1,4 +1,4 @@
-import { safetyLevel, withPainNote, URGENT_REPLY } from './safety.js';
+import { safetyLevel, withPainNote, URGENT_REPLY, DIZZY_REPLY } from './safety.js';
 import { warmupFor, cooldownFor, mobMinutes, MOBILITY_ZH } from './mobility.js';
 import { movePrefItems } from './movePrefs.js';
 import fs from 'node:fs';
@@ -258,6 +258,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     const before = store.getChat(chatKey);
     let out;
     if (safety === 'urgent' && !before?.optedOut) out = { intent: 'safety_urgent', replies: [URGENT_REPLY] };
+    else if (safety === 'dizzy' && !before?.optedOut) out = { intent: 'safety_dizzy', replies: [DIZZY_REPLY] };
     else {
       out = await replyEnglish(chatKey, text);
       if (safety === 'pain') out = { ...out, replies: withPainNote(out.replies) };

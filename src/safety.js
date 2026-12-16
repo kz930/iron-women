@@ -8,11 +8,18 @@ const URGENT = [
   /\bchest (?:pain|hurts?|hurting|is (?:tight|hurting)|feels tight|tightness|pressure)\b/,
   /\b(?:pain|tightness|pressure) in (?:my |the )?chest\b/,
   /\b(?:can'?t|cannot|could ?n'?t|struggling to|hard to) breathe\b|\b(?:trouble|difficulty) breathing\b|\bshort(?:ness)? of breath\b/,
-  /\b(?:i'?m|i am|feel|feeling|felt|getting|got) (?:really |very |so |a bit |kinda |kind of )?(?:dizzy|faint|light-?headed)\b/,
+  /\b(?:i'?m|i am|feel|feeling|felt|getting|got) (?:really |very |so |a bit |kinda |kind of )?faint\b/,
   /\b(?:passed out|fainted|blacked out)\b/,
   /\bheart (?:is )?(?:racing|pounding)\b.*\b(?:stop|won'?t|not slowing|scared)\b/,
-  /胸口?(?:痛|疼|闷)|喘不(?:过|上)气|呼吸困难|头晕|晕倒|昏倒|心慌/,
+  /胸口?(?:痛|疼|闷)|喘不(?:过|上)气|呼吸困难|晕倒|昏倒|心慌/,
 ];
+// Dizzy or light-headed on its own: often not enough water or food. Calm steps first, and when to get help.
+const DIZZY = /\b(?:dizzy|light-?headed|woozy)\b|头晕|眼前发黑/;
+export const DIZZY_REPLY =
+  "Please stop and sit or lie down for a few minutes 💛 Sip some water and eat something small, like fruit or crackers. " +
+  "This often happens after a hard workout without enough food or water.\n" +
+  "Call 911 (or your local emergency number) if it comes with chest pain, trouble breathing or fainting, or if it doesn't pass after you rest. " +
+  "If it keeps happening, check with a doctor. No more training today.";
 
 const PAIN = /\b(?:hurts?|hurting|pain|painful|aches?|aching|achy|injur(?:ed|y|ies)|sprain(?:ed)?|strain(?:ed)?|twisted|swollen|swelling|tweaked|pulled (?:a |my )?(?:muscle|hamstring|groin|calf|back))\b|疼|痛|受伤|扭伤|拉伤|肿/;
 // "no pain", "it doesn't hurt anymore", "pain-free", "no pain no gain": not new pain.
@@ -35,6 +42,7 @@ export function safetyLevel(text) {
   const t = String(text ?? '').toLowerCase();
   if (!t.trim()) return null;
   if (URGENT.some((re) => re.test(t))) return 'urgent';
+  if (DIZZY.test(t)) return 'dizzy';
   // "全身酸痛", "achy from yesterday": normal muscle soreness, answered on its own (a gentle day), not an injury.
   if (SORE_ONLY.test(t) && !INJURY_HINT.test(t)) return null;
   if (PAIN.test(t) && !NOT_PAIN.test(t)) return 'pain';

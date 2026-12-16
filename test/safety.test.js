@@ -9,10 +9,12 @@ test('new pain and warning signs are noticed; limits, soreness and small talk ar
     'pulled a muscle doing lunges', 'my wrist is swollen', '20 min at home, my knee hurts', '膝盖疼']) {
     assert.equal(safetyLevel(t), 'pain', t);
   }
-  for (const t of ['I have chest pain', 'my chest feels tight', "I can't breathe", 'feeling really dizzy', 'I almost passed out',
-    'pain in my chest after running', '胸口痛', '头晕']) {
+  for (const t of ['I have chest pain', 'my chest feels tight', "I can't breathe", 'I almost passed out',
+    'pain in my chest after running', '胸口痛', 'dizzy and my chest hurts']) {
     assert.equal(safetyLevel(t), 'urgent', t);
   }
+  // Dizzy on its own: sit down, water, food, and when to get help. Not the chest-pain reply.
+  for (const t of ['feeling really dizzy', 'I feel dizzy after working out', '头晕']) assert.equal(safetyLevel(t), 'dizzy', t);
   for (const t of ['bad knees', 'no jumping', 'my legs are sore', 'no pain no gain', "it doesn't hurt anymore", 'pain-free today',
     'my knee pain is gone', '20 min, no equipment', 'DONE', 'I had chicken and rice', '']) {
     assert.equal(safetyLevel(t), null, t);

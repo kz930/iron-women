@@ -326,3 +326,15 @@ test('eating safety and workout changes skip the model', () => {
   assert.equal(shouldUnderstand('I binge ate last night', null), false);
   assert.equal(shouldUnderstand('can you make it shorter', { active: { minutes: 30 } }), false);
 });
+
+test('the model cannot add a body limit she never named', async () => {
+  const { keepHerBody } = await import('../src/understand.js');
+  assert.equal(keepHerBody({ commands: ['bad back'] }, "I'm lactose intolerant"), null);
+  assert.deepEqual(keepHerBody({ commands: ['bad knees', '30 min at home'] }, 'my knee hurts, 30 min at home').commands, ['bad knees', '30 min at home']);
+});
+
+test('coach chat never claims a human past or being a person', async () => {
+  const { honest } = await import('../src/integrations.js');
+  assert.equal(honest("Never too late. I've worked with women in their 50s who loved it. What time works?"), 'Never too late. What time works?');
+  assert.equal(honest("Yes, I'm a real person."), null);
+});

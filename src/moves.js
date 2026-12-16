@@ -68,6 +68,10 @@ export function parseMove(t) {
   const m = t.match(/(\d+)\s*(?:m|min|mins|minutes?)\b/);
   if (h) minutes = Math.round(Number(h[1]) * 60 + Number(h[2] ?? 0));
   else if (m) minutes = Number(m[1]);
+  else if (/\b(?:an|one) hour and a half\b|\ban hour and 30\b/.test(t)) minutes = 90;
+  else if (/\bhalf an hour\b|半小时/.test(t)) minutes = 30;
+  else if (/\b(?:an|one) hour\b|一个?小时/.test(t)) minutes = 60;
+  else if (/\btwo hours\b|两个?小时/.test(t)) minutes = 120;
   const steps = t.match(/(\d[\d,]*)\s*(?:k\s*)?steps\b/);
   let stepCount = null;
   if (steps) stepCount = Number(steps[1].replace(/,/g, '')) * (/\d\s*k\s*steps/.test(t) ? 1000 : 1);
@@ -79,11 +83,11 @@ export function parseMove(t) {
     minutes = Math.round(km * (PACE_MIN_PER_KM[act.type] ?? 10));
   }
   // She did it but didn't say how long ("ran", "went for a walk"): ask.
-  if (minutes == null && t.split(/\s+/).length <= 6 && !/\d/.test(t)) return { type: act.type, met: act.met, minutes: null, kcal: null, steps: null };
+  if (minutes == null && t.split(/\s+/).length <= 6 && !/\d/.test(t)) return { type: act.type, met: act.met, minutes: null, kcal: null, steps: null, ...(/\byesterday\b|昨天/.test(t) ? { when: 'yesterday' } : {}) };
   if (!(minutes >= 1 && minutes <= 600)) return null;
   const cal = t.match(/(\d{2,4})\s*(?:cal|cals|kcal|calories)\b/);
   const kcal = cal && Number(cal[1]) <= 3000 ? Number(cal[1]) : null;
-  return { type: act.type, met: act.met, minutes, kcal, steps: stepCount };
+  return { type: act.type, met: act.met, minutes, kcal, steps: stepCount, ...(/\byesterday\b|昨天/.test(t) ? { when: 'yesterday' } : {}) };
 }
 
 export function estimateKcal({ met, minutes }, weightKg) {

@@ -1,7 +1,8 @@
 import { fixTypos } from './typos.js';
 import { foodSafety } from './foodSafety.js';
+import { healthNote } from './health.js';
 import { moveKeyFor, parseMovePrefs, mergeMovePrefs, avoids, likes, hasMovePrefs, describeMovePrefs, MOVE_HINT, STRENGTHEN, areaWord, SORE } from './movePrefs.js';
-import { infoFor } from './exercises.js';
+import { infoFor, howToMove } from './exercises.js';
 import { warmupFor, cooldownFor, mobMinutes, buildFlow, FLOW_WORDS } from './mobility.js';
 import {
   parsePantry, parseDiet, describeAvoid, unusedAvoids, recipesFromPantry, formatRecipe,
@@ -317,6 +318,15 @@ function safetyLine(exercises) {
   return [];
 }
 
+const FOOD_FAQ = [
+  [/\b(?:what (?:should|can|do) i eat|what to eat|best (?:food|meal|snack)) (?:after|post)[- ]?(?:a |my |the )?(?:workout|training|gym|exercise)|\bpost[- ]workout (?:meal|food|snack)s?\b|练完(?:吃什么|该吃什么)/,
+    "After a workout, aim for protein plus some carbs within a couple of hours 💪\n• Greek yogurt with fruit\n• Eggs on toast\n• Chicken or tofu with rice\n• A protein shake and a banana\n• Chocolate milk\nDrink water too. Text MEALS for a full day of meals."],
+  [/\b(?:high[- ]protein|protein[- ]?(?:rich|packed)|healthy) snacks?\b|\bsnack ideas\b|高蛋白(?:零食|小吃)/,
+    "Easy high-protein snacks 🥚\n• Greek yogurt (about 15 g protein)\n• 2 hard-boiled eggs (12 g)\n• Cottage cheese with fruit (14 g)\n• Edamame, 1 cup (17 g)\n• Tuna on crackers (20 g)\n• A handful of nuts with cheese (10 g)\nText MEALS for a full day of meals."],
+  [/\b(?:cheap|budget|affordable|inexpensive)\b.*\b(?:meals?|food|eating|groceries)\b|\bon a budget\b|便宜(?:又)?健康/,
+    "Cheap, healthy staples 💸\n• Eggs, canned tuna, beans and lentils for protein\n• Rice, oats and potatoes\n• Frozen vegetables and bananas\n• Peanut butter and plain yogurt\nTry eggs and rice with frozen veggies, or lentil soup. Text MEALS for a full day, or tell me what you have, like \"I have eggs and rice\"."],
+];
+
 const STATS_ASK = /\b(stats|streak|progress)\b|^how am i doing|^how('?s| is) my (week|progress)|我(练|做)得怎么样|我的进度/;
 const statsText = (state, today) => `Streak: ${plural(state.streak, 'day')} 🔥 · Workouts: ${state.total}${weekLine(state, today)} · Level ${state.level}/5\nText DASHBOARD for your charts: today, week, month and trend.`;
 
@@ -586,6 +596,14 @@ function handleCycle(state, t, today) {
 function logMove(state, move, { now, tz, date }) {
   const today = dateKey(now, tz);
   const yesterday = dateKey(new Date(now.getTime() - 86400000), tz);
+  // "I did yoga yesterday": it goes on yesterday's day, and today's streak is left alone.
+  if (move.when === 'yesterday') {
+    const kcalY = move.kcal ?? estimateKcal(move, state.profile?.body?.weightKg);
+    recordWorkout(state, yesterday, { type: move.type, minutes: move.minutes, kcal: kcalY, kcalSource: move.kcal ? 'you' : 'estimate', source: 'self' });
+    state.total += 1;
+    if (!state.lastDate || state.lastDate < yesterday) { state.streak = 1; state.lastDate = yesterday; state.history = [...(state.history ?? []), yesterday].slice(-60); }
+    return `✅ Logged for yesterday: ${move.type} · ${move.minutes} min${state.profile?.hideNumbers ? '' : ` · ~${fmtN(kcalY)} cal burned`}\nWorkouts: ${state.total}. Text DASHBOARD to see your week.`;
+  }
   const kcal = move.kcal ?? estimateKcal(move, state.profile?.body?.weightKg);
   recordWorkout(state, date, { type: move.type, minutes: move.minutes, kcal, kcalSource: move.kcal ? 'you' : 'estimate', source: 'self', ...(move.steps ? { steps: move.steps } : {}), ...(move.reps ? { reps: move.reps } : {}) });
   const first = state.lastDate !== today;
@@ -1024,7 +1042,9 @@ function handleFood(state, t, now, { mealId = null, mealUrl = null, listUrl = nu
     const names = foods.map((k) => labelOf(k)).join(' or ');
     return fridgeReply(state, f, t, { goal, hide, intro: `Got it, no ${names} 👍 Here are ideas without it:` });
   }
-  if (!WORKOUT_WORDS.test(t) && ((foods.length && (cookWords.test(t) || foods.length >= 2)) || fridgeTalk)) {
+  // "I have ..." alone is not enough ("I have asthma", "I have dumbbells"): it needs a food, or a cooking question.
+  const cookAsk = /^(?:in my fridge|fridge:|what can i (?:make|cook) with|my fridge has)\b/.test(t);
+  if (!WORKOUT_WORDS.test(t) && ((foods.length && (cookWords.test(t) || foods.length >= 2)) || (fridgeTalk && (foods.length || cookAsk)))) {
     rememberPantry(f, t, foods);
     return fridgeReply(state, f, t, { goal, hide });
   }
@@ -1076,8 +1096,24 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     return out(eatSafe.intent, setupQ ? `${eatSafe.text}\n\n${setupQ}` : eatSafe.text);
   }
 
+  // A health condition ("I have asthma"): a doctor check and one plain tip. Never a recipe or a body limit it didn't say.
+  const health = healthNote(t);
+  if (health && !/\b\d+\s*(?:min|minutes?)\b/.test(t)) return out(health.intent, health.text);
+
+  // "how do I do reverse snow angels?", "what's a wall sit?", "死虫式怎么做": the built-in steps, never improvised form.
+  const howTo = howToMove(t);
+  if (howTo) return out('how_to', howTo);
+
   // A photo with no words (app.js passes "[photo]"): the coach cannot see pictures yet.
   if (t === '[photo]') return out('photo', '📷 I can\'t see photos yet, sorry! Tell me in words instead, like:\n"I had a chicken salad for lunch"\n"I have eggs, rice and spinach"\n"30 min at home"');
+
+  // "I got dumbbells", "I bought resistance bands", "I have dumbbells now": what she has at home.
+  const kitSay = t.match(/^(?:i (?:just )?(?:got|bought|have|own)|i'?ve got|got)(?: (?:some|a pair of|a set of|new|my own))* (dumbbells?|weights|resistance bands?|bands?)(?: now| at home| for home)?[.!]*$|^(?:我)?(?:买了|有了)(哑铃|弹力带)$/);
+  if (kitSay) {
+    const kit = /dumbbell|weights|哑铃/.test(kitSay[0]) ? 'dumbbells' : 'bands';
+    state.homeKit = kit;
+    return out('home_kit', `Nice! Got it: ${KIT_LABEL[kit]} at home 🏠 Workouts at home will use them where they help most. On a day without them, reply NO WEIGHTS.`);
+  }
 
   // Right after SETTINGS, a number picks what to change.
   // Right after EQUIPMENT, a number sets what she has at home.
@@ -1205,8 +1241,24 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     return out('welcome_back', 'Welcome back 💪 ' + ASK_WORKOUT);
   }
   if (/^(help|\?|menu)$/.test(t)) return out('help', HELP);
-  // "what is this?", "how does this work?": a short hello with what to try first.
-  if (/^(?:so )?(?:what(?:'s| is) this|what are you|who are you|what is iron women|how (?:do|does) (?:you|this|it) work|how (?:do i|to) use (?:this|you|it)|what can you do|what do you do|这是什么|你是谁|怎么用|你能做什么)[?？!.]*$/.test(t)) {
+  // Honest answers the model must not improvise: who answers, and what is kept.
+  if (/\b(are you (?:a )?(?:real|human|a person|a bot|a robot|an? ai|chatgpt)|is this (?:a )?(?:real person|human|a bot|ai)|am i (?:talking|texting) (?:to|with) (?:a )?(?:real|human|person|bot|ai))\b|你是(?:真人|机器人|ai|人工智能)|是真人吗/.test(t)) {
+    return out('about_ai', "I'm an AI coach, not a person 🤖 The workouts, safety rules and meal plans are built in, and an AI model helps me understand your texts.\nFor pain, injury, pregnancy or medical questions, please also check with a doctor.");
+  }
+  if (/\b(is my (?:data|info|information|privacy) (?:safe|private|secure)|what (?:data|info) do you (?:keep|store|save|have)|do you (?:store|save|keep|sell) my|privacy|who can see my)\b|我的数据安全|隐私/.test(t)) {
+    return out('privacy', "Here's what I keep 🔒\n• Your workouts, food log, goal and settings, so your plans and progress page work.\n• Height, weight and age only if you send them.\n• Your phone number is not stored; I use a scrambled ID instead. Meal photos are not saved.\n• Your progress page is private: only people with its link can see it.\nText DELETE MY DATA to erase your height, weight and age, or STOP to turn everything off.");
+  }
+
+  // "what do you know about me": her settings, which are exactly what is remembered.
+  if (/^(?:what do you (?:know|remember) about me|what do you have on me|what have you saved|my info|你记得我什么|你知道我什么)[?？!.]*$/.test(t)) { t = 'settings'; raw = 'settings'; }
+
+  // Food questions with a short, direct answer (the full menu is one text away).
+  const faq = FOOD_FAQ.find(([re]) => re.test(t));
+  if (faq) return out('food_faq', faq[1]);
+
+  // "what is this?", "how does this work?", "I'm new, how do I start?": a short hello with what to try first.
+  if (/^(?:hi |hey |hello )?(?:i'?m new(?: here)?[,.!]? ?)?(?:how do i (?:start|begin|get started)|where do i (?:start|begin)|i'?m new(?: here)?)[?？!.]*$|^我是新手|^怎么开始/.test(t) ||
+      /^(?:so )?(?:what(?:'s| is) this|what are you|who are you|what is iron women|how (?:do|does) (?:you|this|it) work|how (?:do i|to) use (?:this|you|it)|what can you do|what do you do|这是什么|你是谁|怎么用|你能做什么)[?？!.]*$/.test(t)) {
     return out('intro', "I'm Iron Women, a fitness and food coach for women, right here in your texts 💪\n• A workout for your time and place: text \"20 min at home\"\n• An easy day: STRETCH\n• Food: MEALS, or \"I have eggs and spinach\"\n• Log anything: \"ran 30 min\", \"I had a burrito\", or a photo of your meal\nText HELP for everything I can do.");
   }
   // WARM UP / COOL DOWN on their own: 3 minutes for today's body part (or full body). Not logged as a workout.
@@ -1305,7 +1357,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       // "weak core" names a body part but is not a workout request; "20 min, weak core" is.
       // "bad shoulder" or "bad back" names a body part too, but it is not a workout request.
       const bodyTalk = mp.strengthen?.length || mp.more?.length || (mp.avoid ?? []).some((k) => ['knees', 'wrists', 'back', 'shoulders', 'neck', 'hips', 'ankles'].includes(k));
-      const alsoWorkout = !setupQ && (req.minutes != null || req.equipment || (req.focus && !bodyTalk));
+      const alsoWorkout = !setupQ && (req.minutes != null || req.equipment || (req.focus && !bodyTalk && !mp.avoid?.length && !mp.like?.length));
       if (!alsoWorkout) {
       const said = describeMovePrefs({ avoid: mp.avoid, like: mp.like, cardio: mp.cardio });
       const areas = (mp.strengthen ?? []).map(areaWord);
@@ -1317,7 +1369,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       const moreText = moreAreas.length ? `adds an extra move for your ${joinAnd(moreAreas)}, so ${moreAreas.length > 1 || /s$/.test(moreAreas[0]) ? 'they get' : 'it gets'} stronger week by week. When you ask what to do next, I'll lean toward ${joinAnd(moreAreas.map((a) => ({ legs: 'leg', glutes: 'glute', arms: 'arm', core: 'core' })[a] ?? a))} days.` : '';
       const got = areas.length || moreAreas.length
         ? `Got it 💪 From now on, each workout ${[moreText, gentleText].filter(Boolean).join(' It also ')}`
-        : `Got it 👍 ${said[0].toUpperCase()}${said.slice(1)} from now on. Text SETTINGS to see what I remember.`;
+        : `Got it 👍 ${said[0].toUpperCase()}${said.slice(1)} from now on. Text SETTINGS to see what I remember.${/can'?t do|cannot do|做不了|做不到/.test(t) && mp.avoid?.includes('push-ups') ? '\nWant to build up to them? Start with push-ups against a wall or a kitchen counter. Text "I love push-ups" when you want them back.' : ''}`;
       const a = state.active;
       if (a && !setupQ) {
         // She is looking at a workout right now: swap it at once so she sees the change.
@@ -1341,7 +1393,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     // "ran 30 min", "did yoga for 45 minutes, 200 cal": a workout she did on her own.
     const move = parseMove(t);
     if (move && move.minutes == null && !(state.active && /\b(done|finished|completed?)\b/.test(t))) {
-      state.pendingMove = { type: move.type, met: move.met, kcal: null, steps: null };
+      state.pendingMove = { type: move.type, met: move.met, kcal: null, steps: null, ...(move.when ? { when: move.when } : {}) };
       const verb = { Run: 'run', Walk: 'walk', Hike: 'hike', Swim: 'swim', Cycling: 'ride' }[move.type];
       return out('ask_move_minutes', `Nice! 💪 How long did you ${verb ?? 'go'}? Reply with minutes, like "30".`);
     }

@@ -32,7 +32,9 @@ const SYSTEM =
   'Calories are fine to talk about when they ask; never shame. If they tell you what they ate, say they can text it like "salmon and fries for lunch" or send a photo of the plate, and I will log it; "calories today" shows the total. ' +
   'If they are tired, going to sleep, busy or say later, do not push a workout now: be kind and say they can text "workout 7am" for a daily reminder. ' +
   'Otherwise, you may end by inviting them to text their time and equipment for a workout. ' +
-  'You only talk: you cannot change settings, reminders, logs or plans. Never say you did ("no more reminders", "logged it"); tell them what to text instead.';
+  'You only talk: you cannot change settings, reminders, logs or plans. Never say you did ("no more reminders", "logged it"); tell them what to text instead. ' +
+  'Be honest: you are an AI coach, never a person. Never invent your own past, clients or experience ("I have worked with women in their 50s"). ' +
+  'Only suggest these texts, never others: "20 min at home", STRETCH, MEALS, "I have eggs and spinach", "ran 30 min", "I had a burrito", CALORIES, "workout 7am", SETTINGS, DASHBOARD, HELP.';
 
 // Optional free-form answers via any OpenAI-compatible API (Nebius Token Factory or OpenAI). Off unless configured.
 const RECIPE_SYSTEM =
@@ -43,8 +45,16 @@ const RECIPE_SYSTEM =
   'If they listed nothing edible, ask what food they have. Never mention calories, dieting or weight. ' +
   'Always cook meat, fish and eggs through.';
 
-export function askCoach({ fetchImpl, baseUrl, apiKey, model, text }) {
-  return chat({ fetchImpl, baseUrl, apiKey, model, system: SYSTEM, text, maxTokens: 200 });
+export async function askCoach({ fetchImpl, baseUrl, apiKey, model, text }) {
+  return honest(await chat({ fetchImpl, baseUrl, apiKey, model, system: SYSTEM, text, maxTokens: 200 }));
+}
+
+// The coach is an AI: drop any sentence where the model claims a human past, clients, or being a person.
+const MADE_UP = /\b(?:i(?:'ve| have)? (?:worked|coached|trained|helped|seen) (?:with )?(?:so many |many |lots of |countless |hundreds of )?(?:women|clients|people|ladies)|my (?:clients|students|years of)|(?:i'?m|i am) (?:a )?(?:real )?(?:person|human)|no bots?)\b/i;
+export function honest(text) {
+  if (!text) return text;
+  const kept = text.split(/(?<=[.!?])\s+/).filter((s) => !MADE_UP.test(s));
+  return kept.length ? kept.join(' ') : null;
 }
 
 // Custom recipe from whatever the user has, when the built-in recipes don't fit well.

@@ -663,3 +663,31 @@ test('what is this, tone up, and no made-up goal amount', async () => {
   assert.deepEqual(u.keepHerNumbers({ commands: ['goal lose fat 10 lb'] }, 'lose fat').commands, ['goal lose fat']);
   assert.deepEqual(u.keepHerNumbers({ commands: ['goal lose fat 10 lb'] }, 'I want to lose ten pounds').commands, ['goal lose fat 10 lb']);
 });
+
+test('83-message sweep fixes: honesty, privacy, health, how-to, logging, food answers', async () => {
+  const one = (t) => chat()(t);
+  assert.match(one('are you a real person?').replies[0], /AI coach, not a person/);
+  assert.match(one('is my data safe?').replies[0], /phone number is not stored/);
+  for (const t of ['I have scoliosis', 'I have asthma', 'I have arthritis in my hands', 'I have high blood pressure', '我有高血压']) {
+    const r = one(t);
+    assert.equal(r.intent, 'health_note', t);
+    assert.match(r.replies[0], /doctor/);
+  }
+  assert.match(one('how do I do reverse snow angels').replies[0], /Lie face down/);
+  assert.equal(one('死虫式怎么做').intent, 'how_to');
+  assert.equal(one('what is the best way to lose fat').intent === 'how_to', false);
+  assert.match(one('did a 45 min pilates class').replies[0], /Pilates · 45 min/);
+  assert.match(one('played tennis for an hour').replies[0], /Tennis · 60 min/);
+  assert.equal(one('I went to the gym').intent, 'ask_move_minutes');
+  const y = chat(); y('I did yoga yesterday');
+  assert.match(y('45').replies[0], /Logged for yesterday: Yoga · 45 min/);
+  assert.equal(one('I got dumbbells').state.homeKit, 'dumbbells');
+  assert.match(one("I can't do push-ups").replies[0], /No push-ups[\s\S]*against a wall/);
+  assert.equal(one("I'm lactose intolerant").intent, 'diet');
+  assert.equal(one("I don't eat pork").intent, 'diet');
+  assert.notEqual(one('I have dumbbells and a mat').intent, 'fridge');
+  assert.equal(one('what should I eat after a workout').intent, 'food_faq');
+  assert.equal(one('high protein snacks?').intent, 'food_faq');
+  assert.equal(one('what do you know about me').intent, 'settings');
+  assert.equal(one("I'm new, how do I start?").intent, 'intro');
+});

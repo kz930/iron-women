@@ -1,4 +1,5 @@
 import { MOBILITY_INFO } from './mobility.js';
+import { EXERCISES_ZH } from './exercises-zh.js';
 // Plain-language how-to for every exercise the coach can pick.
 // cue: one short hint for the iMessage list. steps: 3 simple steps. mistake: the most common error.
 export const EXERCISES = {
@@ -346,3 +347,19 @@ export function demoUrl(name) {
   const base = name.replace(/\s*\(.*\)\s*$/, '');
   return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(`how to do ${base} proper form`);
 }
+
+// The built-in how-to for a move she asks about.
+const ALL_MOVES = () => [...Object.keys(EXERCISES), ...Object.keys(MOBILITY_INFO)];
+const bare = (n) => n.toLowerCase().replace(/\s*\(.*\)\s*$/, '').replace(/-/g, ' ').replace(/s\b/g, '').trim();
+export function howToMove(t) {
+  const m = t.match(/^(?:how (?:do|should|can) (?:i|you) (?:do|perform)|how to do|how do you do|what(?:'s| is| are)(?: a| an| the)?|explain|show me(?: how to do)?)\s+(?:a |an |the )?(.+?)[?？!.]*$/) || t.match(/^(.+?)(?:怎么做|怎么练|是什么动作|是什么)[?？]*$/);
+  if (!m) return null;
+  const q = m[1].replace(/-/g, ' ').replace(/s\b/g, '').trim();
+  if (q.length < (/[\u4e00-\u9fff]/.test(q) ? 2 : 4)) return null;
+  const name = ALL_MOVES().find((n) => bare(n) === q) ?? ALL_MOVES().find((n) => bare(n).includes(q) && q.length >= 6)
+    ?? Object.keys(EXERCISES_ZH).find((n) => EXERCISES_ZH[n].name.replace(/（.*）/, '') === m[1].trim());
+  const info = name && infoFor(name);
+  if (!info) return null;
+  return `${name.replace(/\s*\(.*\)\s*$/, '')}${info.muscles ? ` (works: ${info.muscles.toLowerCase()})` : ''}\n${info.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n⚠️ Avoid: ${info.mistake}\n▶ Demo: ${demoUrl(name)}`;
+}
+
