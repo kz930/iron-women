@@ -259,8 +259,8 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       store.setChat(chatKey, st);
     }
     if (out?.replies?.length && !/^safety_|^language$/.test(out.intent ?? '') && text !== '[photo]') {
-      const state = store.getChat(chatKey);
-      if (state && !state.optedOut && !['optout', 'body_deleted'].includes(out.intent)) store.setChat(chatKey, remember(state, { text, replies: out.replies, now: now() }));
+      const state = store.getChat(chatKey) ?? newState(); // a first question saves nothing else, so start a chat to remember it
+      if (!state.optedOut && !['optout', 'body_deleted'].includes(out.intent)) store.setChat(chatKey, remember(state, { text, replies: out.replies, now: now() }));
     }
     return out;
   }

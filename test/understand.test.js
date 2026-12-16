@@ -428,3 +428,20 @@ test('memory: follow-ups are answered, earlier commands never repeat, the chat n
   const r = await app.brain({ text: 'my knees hurt a bit after running, what should i do about it?', session: 'f1' });
   assert.notEqual(r.body.intent, 'skip');
 });
+
+test('memory works from the very first question', async () => {
+  const seen = [];
+  const config = { ...configFromEnv({ NEBIUS_API_KEY: 'k', NEBIUS_MODEL_ID: 'm' }), personHashSecret: 'x' };
+  const fetchImpl = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    const route = /route text messages/.test(body.messages[0].content);
+    if (!route) seen.push(body.messages);
+    return { ok: true, json: async () => ({ choices: [{ message: { content: route ? '{"chat":true}' : 'Coach answer.' } }], model: body.model }) };
+  };
+  const app = createApp({ config, store: new Store(null), fetchImpl, now: () => new Date('2026-12-13T05:00:00Z') });
+  await app.brain({ text: 'is creatine safe for women?', session: 'n1' });
+  await app.brain({ text: 'how much should i take?', session: 'n1' });
+  assert.ok(seen.at(-1).some((m) => m.content === 'is creatine safe for women?'));
+  const hi = await app.brain({ text: 'hi', session: 'n1' });
+  assert.equal(hi.body.intent, 'welcome'); // still a real welcome
+});
