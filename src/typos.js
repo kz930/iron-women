@@ -1,7 +1,7 @@
 // Fix small typos in short commands: "settngs", "dashbord", "i finsihed", "Settings!".
 // Used only as a second try, when the text as written meant nothing to the coach,
 // so a real word ("period starts") is never changed into a command ("stats").
-const WORDS = ['settings', 'dashboard', 'reminders', 'summary', 'morning', 'stats', 'streak', 'progress', 'meals',
+const WORDS = ['tone', 'toned', 'toning', 'settings', 'dashboard', 'reminders', 'summary', 'morning', 'stats', 'streak', 'progress', 'meals',
   'grocery', 'list', 'cycle', 'moves', 'clear', 'goals', 'undo', 'done', 'finished', 'workout', 'skip', 'help', 'sample'];
 
 // Edit distance where swapping two neighbours counts as one edit.

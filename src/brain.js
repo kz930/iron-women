@@ -1205,6 +1205,10 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     return out('welcome_back', 'Welcome back 💪 ' + ASK_WORKOUT);
   }
   if (/^(help|\?|menu)$/.test(t)) return out('help', HELP);
+  // "what is this?", "how does this work?": a short hello with what to try first.
+  if (/^(?:so )?(?:what(?:'s| is) this|what are you|who are you|what is iron women|how (?:do|does) (?:you|this|it) work|how (?:do i|to) use (?:this|you|it)|what can you do|what do you do|这是什么|你是谁|怎么用|你能做什么)[?？!.]*$/.test(t)) {
+    return out('intro', "I'm Iron Women, a fitness and food coach for women, right here in your texts 💪\n• A workout for your time and place: text \"20 min at home\"\n• An easy day: STRETCH\n• Food: MEALS, or \"I have eggs and spinach\"\n• Log anything: \"ran 30 min\", \"I had a burrito\", or a photo of your meal\nText HELP for everything I can do.");
+  }
   // WARM UP / COOL DOWN on their own: 3 minutes for today's body part (or full body). Not logged as a workout.
   const mobCmd = t.replace(/[.!]+$/, '').match(/^(?:(?:a |quick |give me a )?(warm ?ups?|cool ?downs?)(?: please)?|(热身|放松|冷身|拉伸放松))$/);
   if (mobCmd) {
@@ -1221,7 +1225,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
   // A goal in her own words ("I want to lose 10 pounds by Christmas", "goal build muscle"): set it, and give a safe pace.
   // Right after the first hello, a goal answer starts the setup questions instead (below).
   const goalSay = !state.onboarding && !asksWorkout && !(state.resumeSetup === 'goal' && !state.profile && !state.active) &&
-    t.match(/^(?:goal\b|my goal is|i want to|i'd like to|i wanna|i need to|i'm trying to|im trying to|trying to|help me|i want)\s*(?:to\s+)?(lose|drop|shed|slim|build|gain|tone|get stronger|get fit|get healthier|be healthier|feel)\b.*$|^我?(?:想|要)(?:减肥|减脂|瘦|增肌)/);
+    t.match(/^(?:tone up|get toned|lose fat|lose weight|build muscle|get stronger)[.!]*$|^(?:goal\b|my goal is|i want to|i'd like to|i wanna|i need to|i'm trying to|im trying to|trying to|help me|i want)\s*(?:to\s+)?(lose|drop|shed|slim|build|gain|tone|get toned|get stronger|get fit|get healthier|be healthier|feel)\b.*$|^我?(?:想|要)(?:减肥|减脂|瘦|增肌)/);
   if (goalSay && parseGoal(t) && !parseMovePrefs(t)?.strengthen?.length && !parseMovePrefs(t)?.more?.length) {
     const goal = parseGoal(t);
     state.profile = { ...(state.profile ?? { skipped: true }), goal };

@@ -53,7 +53,7 @@ If a message mixes a command and a question, give the command. If unsure, reply 
 const CJK = /[㐀-鿿]/;
 
 // Short words the rules already know in both languages: a greeting, stretch, warm-up or cool-down.
-const RULES_KNOW = /^(?:hi|hello|hey|start|stretch|yoga|warm ?up|cool ?down|你好|您好|嗨|哈喽|哈啰|开始|在吗|拉伸|伸展|瑜伽|热身|放松)[\s!！.。~～呀啊吧呢]*$/i;
+const RULES_KNOW = /^(?:(?:so )?(?:what(?:'s| is) this|what are you|who are you|how (?:do|does) (?:you|this|it) work|how (?:do i|to) use (?:this|you|it)|what can you do|what do you do|这是什么|你是谁|怎么用|你能做什么)[?？!.]*|tone up|get toned|lose fat|build muscle|hi|hello|hey|start|stretch|yoga|warm ?up|cool ?down|你好|您好|嗨|哈喽|哈啰|开始|在吗|拉伸|伸展|瑜伽|热身|放松)[\s!！.。~～呀啊吧呢]*$/i;
 
 // Natural sentences go to the model first; short exact commands ("workout 6pm", "too easy", "2") and setup answers don't.
 export function shouldUnderstand(text, state) {
@@ -138,7 +138,12 @@ export function keepHerNumbers(route, text) {
   const saysTime = /\d|[一二三四五六七八九十两]\s*点|\b(am|pm|noon|midnight)\b|中午|半夜/i.test(String(text));
   if (!saysTime && route.commands.some((c) => /^(workout|morning|summary)\s+\d/i.test(c))) return null;
   const hers = new Set(String(text).match(/\d+/g) ?? []);
-  if (!hers.size) return route;
+  if (!hers.size) {
+    // "lose fat": no amount in her words, so none in the goal (the model sometimes copies "10 lb" from its examples).
+    const saysAmount = /[一二三四五六七八九十两半]|\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|half|a few|couple)\b/i.test(String(text));
+    if (saysAmount) return route;
+    return { commands: route.commands.map((c) => (/^goal\b/i.test(c) ? c.replace(/\s*\d+(?:\.\d+)?\s*(?:lb|lbs|pounds?|kg|kgs|kilos?|斤)\b.*$/i, '') : c)) };
+  }
   const ok = route.commands.every((c) => (c.match(/\b\d+(?=\s*(?:min|minutes?|x|times?|kg|lb|g)\b)/gi) ?? []).every((n) => hers.has(n)));
   return ok ? route : null;
 }

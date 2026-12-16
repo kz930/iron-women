@@ -653,3 +653,13 @@ test('fridge ideas: a food she never said she has is listed as needed', async ()
   const r = await f.fridgeIdeas({ text: 'eggs and spinach', llm: { fetchImpl, apiKey: 'x', baseUrl: 'http://x', model: 'm' } });
   assert.deepEqual(r.ideas[0].missing, ['rice']);
 });
+
+test('what is this, tone up, and no made-up goal amount', async () => {
+  assert.equal(chat()('what is this?').intent, 'intro');
+  assert.equal(chat()('how does this work?').intent, 'intro');
+  assert.equal(chat()('tone up').intent, 'goal_set');
+  assert.equal(chat()('I want to get toned').intent, 'goal_set');
+  const u = await import('../src/understand.js');
+  assert.deepEqual(u.keepHerNumbers({ commands: ['goal lose fat 10 lb'] }, 'lose fat').commands, ['goal lose fat']);
+  assert.deepEqual(u.keepHerNumbers({ commands: ['goal lose fat 10 lb'] }, 'I want to lose ten pounds').commands, ['goal lose fat 10 lb']);
+});
