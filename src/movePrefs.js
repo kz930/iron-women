@@ -13,12 +13,19 @@ const BODY = {
   ankles: { said: /\b(bad|sore|weak|hurt(?:ing)?|injured|painful|sprained|twisted|rolled) ankles?\b|\bankles? (?:pain|hurts?|injury|injuries|issues?|problems?|sprain)\b|\bmy ankles? (?:hurts?|are bad|is bad|aches?)/, moves: /jumping jacks|high knees|lunge|step-up|mountain climbers/i, label: 'easy on your ankles' },
 };
 
-// "weak knees", "strengthen my back", "想加强膝盖": keep the hard moves out (above) and add a gentle move that builds the area up.
+// Two different wishes:
+// - A weak or problem spot ("weak knees", "腿没力", "腰不好"): keep the hard moves out and add a GENTLE move that builds it up.
+// - A muscle she wants stronger ("I want stronger legs", "加强腿部力量", "core strength"): add an extra NORMAL move for it.
+// Joints (knees, back, hips, ankles, neck, shoulders) are always gentle, even for "stronger", to be safe.
 const AREA = {
   knees: /\bknees?\b|膝/, back: /\b(?:lower )?back\b|腰|背/, core: /\bcore\b|\babs\b|核心|腹/, shoulders: /\bshoulders?\b|肩/,
   hips: /\bhips?\b|髋|胯/, ankles: /\bankles?\b|脚踝/, neck: /\bneck\b|脖子|颈/,
+  legs: /\blegs?\b|\bthighs?\b|腿|下肢/, glutes: /\bglutes?\b|\bbutt\b|\bbooty\b|臀/, arms: /\barms?\b|\bupper body\b|手臂|胳膊|上肢|上半身/,
 };
-const STRONG = /\b(weak|strengthen\w*|stronger|build up|rehab)\b|加强|强化|练强|没力|无力|弱/;
+const JOINTS = ['knees', 'back', 'hips', 'ankles', 'neck', 'shoulders'];
+const WEAK = /\b(weak|weaker|rehab|recovering)\b|没力|无力|弱|不好|受过伤/;
+const WANT = /\b(strengthen\w*|stronger|strength|build up|tone|toned)\b|加强|强化|练强|力量/;
+export const MORE_LABEL = { legs: 'leg', glutes: 'glute', arms: 'arm', core: 'core' };
 export const STRENGTHEN = {
   knees: [['Glute bridges', 'reps'], ['Side-lying leg raises (each side)', 'reps'], ['Clamshells (each side)', 'reps']],
   back: [['Bird dogs (each side)', 'reps'], ['Dead bugs', 'reps'], ['Glute bridges', 'reps']],
@@ -27,8 +34,10 @@ export const STRENGTHEN = {
   hips: [['Clamshells (each side)', 'reps'], ['Side-lying leg raises (each side)', 'reps'], ['Glute bridges', 'reps']],
   ankles: [['Calf raises', 'reps'], ['Single-leg balance (each side)', 'hold']],
   neck: [['Chin tucks', 'reps'], ['Wall angels', 'reps']],
+  legs: [['Glute bridges', 'reps'], ['Side-lying leg raises (each side)', 'reps'], ['Calf raises', 'reps']],
+  glutes: [['Glute bridges', 'reps'], ['Clamshells (each side)', 'reps'], ['Side-lying leg raises (each side)', 'reps']],
 };
-const AREA_WORD = { knees: 'knees', back: 'back', core: 'core', shoulders: 'shoulders', hips: 'hips', ankles: 'ankles', neck: 'neck' };
+const AREA_WORD = { knees: 'knees', back: 'back', core: 'core', shoulders: 'shoulders', hips: 'hips', ankles: 'ankles', neck: 'neck', legs: 'legs', glutes: 'glutes', arms: 'arms' };
 export const areaWord = (k) => AREA_WORD[k] ?? k;
 
 // Moves she can name. word: how she says it. moves: which library moves it means.
@@ -69,13 +78,16 @@ export function parseMovePrefs(text) {
   const t = String(text ?? '').toLowerCase().trim().replace(/[.!]+$/, '');
   if (/^(clear|reset) (my )?moves?( preferences?)?$/.test(t)) return { clear: true };
   if (/^(my )?moves?( preferences?)?$/.test(t)) return { show: true };
-  const res = { avoid: [], like: [], cardio: undefined, strengthen: [] };
+  const res = { avoid: [], like: [], cardio: undefined, strengthen: [], more: [] };
   // Body parts can sit anywhere in the sentence: "I have bad knees, no jumping please".
   for (const [key, b] of Object.entries(BODY)) if (b.said.test(t)) res.avoid.push(key);
-  // "weak knees", "strengthen my core": build them up, gently (and keep the hard moves out).
-  if (STRONG.test(t)) for (const [key, re] of Object.entries(AREA)) if (re.test(t)) {
-    res.strengthen.push(key);
-    if (BODY[key] && !res.avoid.includes(key)) res.avoid.push(key);
+  // A weak spot or a joint: gentle (and the hard moves out). A muscle she wants stronger: an extra normal move.
+  const weak = WEAK.test(t), want = WANT.test(t);
+  if (weak || want) for (const [key, re] of Object.entries(AREA)) if (re.test(t)) {
+    if (JOINTS.includes(key) || (weak && key !== 'arms')) {
+      res.strengthen.push(key);
+      if (BODY[key] && !res.avoid.includes(key)) res.avoid.push(key);
+    } else res.more.push(key);
   }
   // Then each clause: "no jumping", "I love squats".
   for (const clause of t.split(/[.;!]|,\s*(?=(?:no|without|skip|avoid|i |more|please)\b)|\bbut\b/)) {
@@ -87,7 +99,7 @@ export function parseMovePrefs(text) {
     if (a) { res.avoid.push(...items.moves); if (items.cardio) res.cardio = false; }
     else { res.like.push(...items.moves); if (items.cardio) res.cardio = true; }
   }
-  return res.avoid.length || res.like.length || res.cardio !== undefined || res.strengthen.length ? res : null;
+  return res.avoid.length || res.like.length || res.cardio !== undefined || res.strengthen.length || res.more.length ? res : null;
 }
 
 // Merge new prefs into the old ones. Saying "I like squats" undoes "no squats", and the other way round.
@@ -96,7 +108,8 @@ export function mergeMovePrefs(old, add) {
   for (const k of add.avoid ?? []) { avoid.add(k); like.delete(k); }
   for (const k of add.like ?? []) { like.add(k); avoid.delete(k); }
   const strengthen = new Set([...(old?.strengthen ?? []), ...(add.strengthen ?? [])]);
-  const moves = { avoid: [...avoid], like: [...like], ...(strengthen.size ? { strengthen: [...strengthen] } : {}) };
+  const more = new Set([...(old?.more ?? []), ...(add.more ?? [])]);
+  const moves = { avoid: [...avoid], like: [...like], ...(strengthen.size ? { strengthen: [...strengthen] } : {}), ...(more.size ? { more: [...more] } : {}) };
   const cardio = add.cardio !== undefined ? add.cardio : old?.cardio;
   if (cardio !== undefined) moves.cardio = cardio;
   return moves;
@@ -105,7 +118,7 @@ export function mergeMovePrefs(old, add) {
 const ruleFor = (k) => BODY[k]?.moves ?? MOVES[k]?.moves;
 export const avoids = (prefs, name) => (prefs?.avoid ?? []).some((k) => ruleFor(k)?.test(name));
 export const likes = (prefs, name) => (prefs?.like ?? []).some((k) => ruleFor(k)?.test(name));
-export const hasMovePrefs = (prefs) => Boolean(prefs?.avoid?.length || prefs?.like?.length || prefs?.cardio !== undefined || prefs?.strengthen?.length);
+export const hasMovePrefs = (prefs) => Boolean(prefs?.avoid?.length || prefs?.like?.length || prefs?.cardio !== undefined || prefs?.strengthen?.length || prefs?.more?.length);
 
 // "easy on your knees · no jumping · more squats · cardio finishers"
 export function describeMovePrefs(prefs) {
@@ -113,6 +126,7 @@ export function describeMovePrefs(prefs) {
   return [
     ...(prefs.avoid ?? []).map((k) => BODY[k]?.label ?? `no ${k}`),
     ...(prefs.strengthen ?? []).map((k) => `strengthening your ${areaWord(k)}`),
+    ...(prefs.more ?? []).map((k) => `extra ${MORE_LABEL[k] ?? k} strength`),
     ...(prefs.like ?? []).map((k) => `more ${k}`),
     ...(prefs.cardio === true ? ['cardio finishers'] : prefs.cardio === false ? ['no cardio'] : []),
   ].join(' · ');
@@ -120,13 +134,14 @@ export function describeMovePrefs(prefs) {
 
 // The same, one item each, for the chips on the workout page. zh: Chinese.
 const ZH_BODY = { knees: '照顾膝盖', wrists: '照顾手腕', back: '照顾腰背', shoulders: '照顾肩膀', neck: '照顾脖子', hips: '照顾髋部', ankles: '照顾脚踝' };
-const ZH_AREA = { knees: '膝盖', back: '腰背', core: '核心', shoulders: '肩膀', hips: '髋部', ankles: '脚踝', neck: '脖子' };
+const ZH_AREA = { knees: '膝盖', back: '腰背', core: '核心', shoulders: '肩膀', hips: '髋部', ankles: '脚踝', neck: '脖子', legs: '腿部', glutes: '臀部', arms: '手臂' };
 const ZH_MOVE = { jumping: '跳跃', burpees: '波比跳', lunges: '弓步', squats: '深蹲', 'push-ups': '俯卧撑', planks: '平板支撑', crunches: '卷腹', dips: '臂屈伸', 'step-ups': '上台阶', 'mountain climbers': '登山跑', 'glute bridges': '臀桥' };
 export function movePrefItems(prefs, { zh = false } = {}) {
   if (!hasMovePrefs(prefs)) return [];
   return [
     ...(prefs.avoid ?? []).map((k) => (zh ? ZH_BODY[k] ?? `不做${ZH_MOVE[k] ?? k}` : BODY[k]?.label ?? `no ${k}`)),
     ...(prefs.strengthen ?? []).map((k) => (zh ? `加强${ZH_AREA[k] ?? k}` : `strengthening your ${areaWord(k)}`)),
+    ...(prefs.more ?? []).map((k) => (zh ? `多练${ZH_AREA[k] ?? k}力量` : `extra ${MORE_LABEL[k] ?? k} strength`)),
     ...(prefs.like ?? []).map((k) => (zh ? `多做${ZH_MOVE[k] ?? k}` : `more ${k}`)),
     ...(prefs.cardio === true ? [zh ? '加有氧' : 'cardio finishers'] : prefs.cardio === false ? [zh ? '不做有氧' : 'no cardio'] : []),
   ];

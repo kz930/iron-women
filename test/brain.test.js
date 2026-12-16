@@ -561,4 +561,9 @@ test('a weak spot adds one gentle move, and every workout has a form check', () 
   assert.match(chat()('30 min at the gym, full body').replies[0], /⚠️ Form check, leg press:/);
   assert.equal(chat()('bad shoulder').intent, 'moves', 'a body part, not an arms day');
   assert.match(chat()('weak core').replies[0], /adds a gentle move to build your core up/);
+  const say2 = chat();
+  assert.match(say2('I want stronger legs').replies[0], /extra move for your legs[\s\S]*lean toward leg days/);
+  assert.match(say2('30 min upper body').replies[0], /💪 extra, for stronger legs/);
+  say2('done');
+  assert.match(say2('next workout').replies[0], /Legs & glutes workout/);
 });

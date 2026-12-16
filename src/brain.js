@@ -271,7 +271,22 @@ export function buildWorkout({ minutes, equipment, focus, level, seed, goal = nu
     const weighted = equipment !== 'bodyweight' && pattern !== 'cardio' && Object.values(primary).some((g) => g.some(([n]) => n === name));
     exercises.push({ name, dose: dose(kind, level, weighted, minutes, goal) });
   });
-  // A weak spot she wants to build up ("weak knees", "strengthen my core"): one gentle move for it, light, at most 2 in all.
+  // A muscle she wants stronger ("I want stronger legs"): one extra normal move for it, unless today already trains it.
+  const MORE_PATTERN = { legs: 'lower', glutes: 'lower', arms: 'arms', core: 'core' };
+  const DAY_HAS = { lower: ['lower', 'full'], arms: ['arms', 'upper'], core: ['core'] };
+  let extra = 0;
+  for (const area of prefs?.more ?? []) {
+    const pattern = MORE_PATTERN[area];
+    if (!pattern || extra >= 2 || (DAY_HAS[pattern].includes(focus) && focus !== 'full')) continue;
+    const pool = [...primary[pattern], ...(equipment === 'bodyweight' ? [] : secondary[pattern])];
+    const ok = pool.map((_, k) => pool[(seed + k) % pool.length]).filter(([n]) => !used.has(n) && !avoids(prefs, n));
+    const pick = (area === 'glutes' && ok.find(([n]) => /bridge|thrust|glute/i.test(n))) || ok[0];
+    if (!pick) continue;
+    used.add(pick[0]); extra += 1;
+    const weighted = equipment !== 'bodyweight' && primary[pattern].some(([n]) => n === pick[0]) && equipment !== 'bodyweight';
+    exercises.push({ name: pick[0], dose: dose(pick[1], level, weighted, minutes, goal), extra: area });
+  }
+  // A weak spot she wants to build up ("weak knees", "腿没力"): one gentle move for it, light, at most 2 in all.
   let gentle = 0;
   for (const area of prefs?.strengthen ?? []) {
     if (gentle >= 2) break;
@@ -281,7 +296,7 @@ export function buildWorkout({ minutes, equipment, focus, level, seed, goal = nu
     used.add(pick[0]); gentle += 1;
     exercises.push({ name: pick[0], dose: pick[1] === 'hold' ? '2 × 20s' : '2 × 10', gentle: area });
   }
-  return { minutes, equipment, focus, level, goal, exercises, ...(hasMovePrefs(prefs) ? { fits: describeMovePrefs(prefs), prefs: { avoid: [...(prefs.avoid ?? [])], like: [...(prefs.like ?? [])], cardio: prefs.cardio, ...(prefs.strengthen?.length ? { strengthen: [...prefs.strengthen] } : {}) } } : {}) };
+  return { minutes, equipment, focus, level, goal, exercises, ...(hasMovePrefs(prefs) ? { fits: describeMovePrefs(prefs), prefs: { avoid: [...(prefs.avoid ?? [])], like: [...(prefs.like ?? [])], cardio: prefs.cardio, ...(prefs.strengthen?.length ? { strengthen: [...prefs.strengthen] } : {}), ...(prefs.more?.length ? { more: [...prefs.more] } : {}) } } : {}) };
 }
 
 // "3 × 12" -> "3 rounds × 12 times", "3 × 40s" -> "3 rounds × 40 sec" (plain words, no gym jargon)
@@ -309,7 +324,7 @@ function formatWorkout(w, assumedEquipment, url) {
     ...(w.homeKit ? [`Using your ${KIT_LABEL[w.equipment]} 🏠 No ${KIT_LABEL[w.equipment]} today? Reply NO WEIGHTS and I'll swap.`] : []),
     ...(w.goal ? [`🎯 Goal: ${GOALS[w.goal].label}`] : []),
     `🔥 Warm up ${mobMinutes(warm)} min: ${warm.map((x) => shortName(x.name).toLowerCase()).join(' · ')}`,
-    ...w.exercises.map((e, i) => `${i + 1}. ${e.name}: ${humanDose(e.dose)}${infoFor(e.name) ? ` (${infoFor(e.name).cue})` : ''}${e.gentle ? ` 💚 gentle, for your ${areaWord(e.gentle)}` : ''}`),
+    ...w.exercises.map((e, i) => `${i + 1}. ${e.name}: ${humanDose(e.dose)}${infoFor(e.name) ? ` (${infoFor(e.name).cue})` : ''}${e.gentle ? ` 💚 gentle, for your ${areaWord(e.gentle)}` : ''}${e.extra ? ` 💪 extra, for stronger ${areaWord(e.extra)}` : ''}`),
     `${(GOALS[w.goal] ?? GOALS.health).rest} Stop if anything hurts.`,
     ...safetyLine(w.exercises),
     `🧊 Cool down ${mobMinutes(cool)} min: ${cool.map((x) => shortName(x.name).toLowerCase()).join(' · ')}`,
@@ -1124,13 +1139,16 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
   // "20 min at home, no jumping, bad knees": remember the limits before any workout is built, even mid-setup.
   if (req.minutes != null || req.equipment || req.focus) {
     const lim = parseMovePrefs(t);
-    if (lim?.avoid?.length || lim?.like?.length || lim?.cardio !== undefined || lim?.strengthen?.length) state.moves = mergeMovePrefs(state.moves, lim);
+    if (lim?.avoid?.length || lim?.like?.length || lim?.cardio !== undefined || lim?.strengthen?.length || lim?.more?.length) state.moves = mergeMovePrefs(state.moves, lim);
   }
   // "What should I do tomorrow?": a real plan from her last workout's time and gear, on a different body part.
   const nextUp = /^next workout$/.test(t);
   if (nextUp) {
     const last = state.lastWorkout ?? state.active ?? {};
-    Object.assign(req, { minutes: last.minutes ?? 20, equipment: last.equipment ?? 'bodyweight', focus: NEXT_FOCUS[last.focus] ?? 'full' });
+    // An area she wants stronger comes next, unless she just trained it.
+    const want = { legs: 'lower', glutes: 'lower', arms: 'arms', core: 'core' }[(state.moves?.more ?? [])[0]];
+    const focusNext = want && want !== last.focus ? want : NEXT_FOCUS[last.focus] ?? 'full';
+    Object.assign(req, { minutes: last.minutes ?? 20, equipment: last.equipment ?? 'bodyweight', focus: focusNext });
   }
   const asksWorkout = req.minutes != null || req.equipment || req.focus || /workout|train|exercise|lift/.test(t);
   const bareNumber = /^\s*\d{1,2}\s*$/.test(wordsToDigits(t));
@@ -1161,7 +1179,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
   // Right after the first hello, a goal answer starts the setup questions instead (below).
   const goalSay = !state.onboarding && !asksWorkout && !(state.resumeSetup === 'goal' && !state.profile && !state.active) &&
     t.match(/^(?:goal\b|my goal is|i want to|i'd like to|i wanna|i need to|i'm trying to|im trying to|trying to|help me|i want)\s*(?:to\s+)?(lose|drop|shed|slim|build|gain|tone|get stronger|get fit|get healthier|be healthier|feel)\b.*$|^我?(?:想|要)(?:减肥|减脂|瘦|增肌)/);
-  if (goalSay && parseGoal(t) && !parseMovePrefs(t)?.strengthen?.length) {
+  if (goalSay && parseGoal(t) && !parseMovePrefs(t)?.strengthen?.length && !parseMovePrefs(t)?.more?.length) {
     const goal = parseGoal(t);
     state.profile = { ...(state.profile ?? { skipped: true }), goal };
     if (state.resumeSetup === 'goal') state.resumeSetup = 'experience';
@@ -1226,15 +1244,19 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       // "20 min at home, no jumping, bad knees": saved, then the workout is built with them (it shows "Fits you").
       // "weak core" names a body part but is not a workout request; "20 min, weak core" is.
       // "bad shoulder" or "bad back" names a body part too, but it is not a workout request.
-      const bodyTalk = mp.strengthen?.length || (mp.avoid ?? []).some((k) => ['knees', 'wrists', 'back', 'shoulders', 'neck', 'hips', 'ankles'].includes(k));
+      const bodyTalk = mp.strengthen?.length || mp.more?.length || (mp.avoid ?? []).some((k) => ['knees', 'wrists', 'back', 'shoulders', 'neck', 'hips', 'ankles'].includes(k));
       const alsoWorkout = !setupQ && (req.minutes != null || req.equipment || (req.focus && !bodyTalk));
       if (!alsoWorkout) {
       const said = describeMovePrefs({ avoid: mp.avoid, like: mp.like, cardio: mp.cardio });
       const areas = (mp.strengthen ?? []).map(areaWord);
       const both = areas.length > 1 ? `${areas.slice(0, -1).join(', ')} and ${areas.at(-1)}` : areas[0];
-      const protect = (mp.strengthen ?? []).filter((k) => k !== 'core').map(areaWord);
-      const got = areas.length
-        ? `Got it 👍 From now on, each workout ${protect.length ? `keeps hard moves off your ${protect.join(' and ')} and ` : ''}adds a gentle move to build your ${both} up. Go slow, and stop if it hurts. If it hurts often, check with a doctor or physical therapist.`
+      const protect = (mp.strengthen ?? []).filter((k) => (mp.avoid ?? []).includes(k)).map(areaWord); // only joints have moves taken out
+      const moreAreas = (mp.more ?? []).map(areaWord);
+      const joinAnd = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
+      const gentleText = areas.length ? `${protect.length ? `keeps hard moves off your ${protect.join(' and ')} and ` : ''}adds a gentle move to build your ${both} up. Go slow, and stop if it hurts. If it hurts often, check with a doctor or physical therapist.` : '';
+      const moreText = moreAreas.length ? `adds an extra move for your ${joinAnd(moreAreas)}, so ${moreAreas.length > 1 || /s$/.test(moreAreas[0]) ? 'they get' : 'it gets'} stronger week by week. When you ask what to do next, I'll lean toward ${joinAnd(moreAreas.map((a) => ({ legs: 'leg', glutes: 'glute', arms: 'arm', core: 'core' })[a] ?? a))} days.` : '';
+      const got = areas.length || moreAreas.length
+        ? `Got it 💪 From now on, each workout ${[moreText, gentleText].filter(Boolean).join(' It also ')}`
         : `Got it 👍 ${said[0].toUpperCase()}${said.slice(1)} from now on. Text SETTINGS to see what I remember.`;
       const a = state.active;
       if (a && !setupQ) {

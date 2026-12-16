@@ -118,10 +118,24 @@ test('more body parts: shoulders, neck, hips, ankles', () => {
 });
 
 test('weak or strengthen: keep hard moves out and build the area up', () => {
-  assert.deepEqual(parseMovePrefs('weak knees'), { avoid: ['knees'], like: [], cardio: undefined, strengthen: ['knees'] });
-  assert.deepEqual(parseMovePrefs('I want to strengthen my core').strengthen, ['core']);
-  assert.deepEqual(parseMovePrefs('I want to strengthen my core').avoid, []);
+  assert.deepEqual(parseMovePrefs('weak knees'), { avoid: ['knees'], like: [], cardio: undefined, strengthen: ['knees'], more: [] });
+  assert.deepEqual(parseMovePrefs('my core is weak').strengthen, ['core']);
+  assert.deepEqual(parseMovePrefs('my core is weak').avoid, []);
   assert.deepEqual(parseMovePrefs('想加强膝盖').strengthen, ['knees']);
   assert.equal(parseMovePrefs('I want to get stronger'), null, 'a goal, not a body part');
   assert.deepEqual(mergeMovePrefs({ avoid: [], like: [] }, { strengthen: ['core'] }).strengthen, ['core']);
+  assert.deepEqual(mergeMovePrefs({ avoid: [], like: [] }, { more: ['legs'] }).more, ['legs']);
+});
+
+test('two wishes: a weak spot gets a gentle move, a muscle she wants stronger gets an extra one', () => {
+  const g = (t) => { const p = parseMovePrefs(t); return { gentle: p?.strengthen ?? [], more: p?.more ?? [] }; };
+  assert.deepEqual(g('i want stronger legs'), { gentle: [], more: ['legs'] });
+  assert.deepEqual(g('加强腿部力量'), { gentle: [], more: ['legs'] });
+  assert.deepEqual(g('improve my core strength'), { gentle: [], more: ['core'] });
+  assert.deepEqual(g('i want stronger arms'), { gentle: [], more: ['arms'] });
+  assert.deepEqual(g('腿没力'), { gentle: ['legs'], more: [] });
+  assert.deepEqual(g('my glutes are weak'), { gentle: ['glutes'], more: [] });
+  assert.deepEqual(g('加强腰部力量'), { gentle: ['back'], more: [] }, 'the back stays gentle, to be safe');
+  assert.deepEqual(parseMovePrefs('腰不好').avoid, ['back']);
+  assert.equal(parseMovePrefs('i want to get stronger'), null);
 });
