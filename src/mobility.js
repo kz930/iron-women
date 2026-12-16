@@ -71,6 +71,8 @@ const HARD_ON = {
   neck: /cobra/i,
   hips: /pigeon|low lunge|leg swings|figure-4/i,
   ankles: /leg swings|half squats|low lunge/i,
+  pregnancy: /cobra|spinal twist|torso twists|sphinx|bridge|knees-to-chest|legs up the wall|rest and breathe/i, // no lying flat on the back for long
+  postpartum: /cobra|spinal twist/i,
 };
 const SAFE_SWAP = { 'Leg swings (each side)': 'March in place', 'Figure-4 glute stretch (each side)': 'Knees-to-chest hug', 'Slow half squats': 'Glute bridges', "Child's pose": 'Knees-to-chest hug', 'Cat-cow': 'Torso twists', 'Wall push-ups': 'Arm circles', 'Cobra stretch': 'Knees-to-chest hug' };
 const hardOn = (prefs, name) => (prefs?.avoid ?? []).some((k) => HARD_ON[k]?.test(name));

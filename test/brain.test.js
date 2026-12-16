@@ -567,3 +567,23 @@ test('a weak spot adds one gentle move, and every workout has a form check', () 
   say2('done');
   assert.match(say2('next workout').replies[0], /Legs & glutes workout/);
 });
+
+test('healed, pregnancy, postpartum and soreness get safe replies', () => {
+  let say = chat();
+  say('bad knees');
+  assert.match(say('my knees are fine now').replies[0], /knee limits are off/);
+  assert.doesNotMatch(say('SETTINGS').replies[0], /easy on your knees/);
+
+  say = chat();
+  assert.match(say('I am pregnant').replies[0], /check with your doctor or midwife/);
+  const w = say('20 min at home').replies[0];
+  assert.doesNotMatch(w, /crunch|plank|jump|bridge|dead bugs/i);
+  assert.match(w, /safe for pregnancy/);
+  assert.match(say('I had my baby 3 weeks ago').replies[0], /postpartum checkup/);
+  assert.match(say('SETTINGS').replies[0], /gentle after your baby/);
+  assert.doesNotMatch(say('SETTINGS').replies[0], /safe for pregnancy/);
+
+  for (const t of ['sore from yesterday', 'my legs are sore', '全身酸痛']) assert.equal(chat()(t).intent, 'sore', t);
+  assert.equal(chat()('sore knees').intent, 'moves');
+  assert.equal(chat()('my legs are sore, 20 min at home').intent, 'plan');
+});

@@ -1,5 +1,5 @@
 import { fixTypos } from './typos.js';
-import { parseMovePrefs, mergeMovePrefs, avoids, likes, hasMovePrefs, describeMovePrefs, MOVE_HINT, STRENGTHEN, areaWord } from './movePrefs.js';
+import { parseMovePrefs, mergeMovePrefs, avoids, likes, hasMovePrefs, describeMovePrefs, MOVE_HINT, STRENGTHEN, areaWord, SORE } from './movePrefs.js';
 import { infoFor } from './exercises.js';
 import { warmupFor, cooldownFor, mobMinutes, buildFlow, FLOW_WORDS } from './mobility.js';
 import {
@@ -1240,7 +1240,18 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       const andSetup = (text) => setupQ ? `${text}\n\n${setupQ}` : text;
       if (mp.show) return out('moves', andSetup(`🏃 Your moves: ${describeMovePrefs(state.moves) || 'no preferences yet'}.\nSay "no lunges", "bad knees" or "I love squats" to change them, or CLEAR MOVES to start over.`));
       if (mp.clear) { delete state.moves; return out('moves', andSetup('Done. I forgot your move preferences, so workouts are back to the full mix.')); }
+      if (mp.healed) {
+        state.moves = mergeMovePrefs(state.moves, mp);
+        const life = mp.healed.includes('pregnancy');
+        const left = describeMovePrefs(state.moves);
+        return out('moves', andSetup(life
+          ? `Got it 👍 Workouts are back to the full mix. Ease back in, and stop if anything feels wrong.${left ? `\nStill saved: ${left}.` : ''}`
+          : `Great news 🎉 Your ${mp.healed.map((k) => ({ knees: 'knee', shoulders: 'shoulder', hips: 'hip', ankles: 'ankle', legs: 'leg', glutes: 'glute', arms: 'arm' })[k] ?? areaWord(k)).join(' and ')} limits are off, so those moves can come back. Start light and stop if it hurts again.${left ? `\nStill saved: ${left}.` : ''}`));
+      }
       state.moves = mergeMovePrefs(state.moves, mp);
+      // Pregnancy and after a birth: safety first, with the doctor's OK.
+      if (mp.avoid?.includes('pregnancy')) return out('moves', andSetup("Congratulations 💕 Please check with your doctor or midwife that exercise is OK for you.\nFrom now on, your workouts skip jumping, crunches, planks, twists and lying face down. Keep the effort where you can still talk.\nStop and call your doctor if you feel pain, dizziness, bleeding, or fluid leaking.\nText NOT PREGNANT to undo this."));
+      if (mp.avoid?.includes('postpartum')) return out('moves', andSetup("Congratulations on your baby 💕 Most doctors say to wait for your postpartum checkup (often around 6 weeks, longer after a C-section) before workouts. Until then, gentle walks and deep breathing are great.\nWhen your doctor says OK, I'll start you gentle: no jumping, crunches or planks at first.\nStop if you feel pain, heaviness, or leaking. Text POSTPARTUM OFF when you feel fully back."));
       // "20 min at home, no jumping, bad knees": saved, then the workout is built with them (it shows "Fits you").
       // "weak core" names a body part but is not a workout request; "20 min, weak core" is.
       // "bad shoulder" or "bad back" names a body part too, but it is not a workout request.
@@ -1497,6 +1508,11 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       state.onboarding = 'body';
       return out('onboard_body', BODY_Q);
     }
+  }
+
+  // "so sore from yesterday": normal after a workout. Suggest moving gently, not a hard session.
+  if (SORE.test(t) && req.minutes == null && !req.equipment && !/stretch|yoga|拉伸|伸展|瑜伽/.test(t) && !/\b(done|finished|did it|completed?)\b/.test(t)) {
+    return out('sore', 'Sore muscles are normal 1 to 2 days after a workout 💪 Today, move gently: text STRETCH for a 15-min stretch, or take an easy walk.\nIf it is a sharp pain, a joint, or it lasts more than a few days, rest and check with a doctor.');
   }
 
   const today = dateKey(now, tz);

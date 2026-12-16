@@ -1,4 +1,4 @@
-import { parseMovePrefs } from './movePrefs.js';
+import { parseMovePrefs, SORE } from './movePrefs.js';
 // Understand everyday messages: an open model on Nebius turns what she wrote into one or two of the
 // bot's own commands, which the tested rules in brain.js then carry out. Short exact commands skip this.
 // Only the message text is sent (no phone number). If the model is off, slow or unsure, the rules run as before.
@@ -57,7 +57,9 @@ export function shouldUnderstand(text, state) {
   if (!couldUnderstand(text, state)) return false;
   const t = String(text ?? '').trim();
   if (RULES_KNOW.test(t)) return false;
-  if (parseMovePrefs(t)?.strengthen?.length || parseMovePrefs(t)?.more?.length) return false; // "strengthen my core", "想加强膝盖": the rules know these exactly
+  const mp = parseMovePrefs(t);
+  if (mp?.strengthen?.length || mp?.more?.length || mp?.healed?.length || mp?.avoid?.some((k) => k === 'pregnancy' || k === 'postpartum')) return false;
+  if (SORE.test(t.toLowerCase()) && !mp && !/stretch|yoga|拉伸|伸展|瑜伽|\d/i.test(t)) return false; // "so sore from yesterday": the rules suggest a stretch // "strengthen my core", "想加强膝盖": the rules know these exactly
   if (CJK.test(t)) return true;
   return t.split(/\s+/).length >= 4;
 }

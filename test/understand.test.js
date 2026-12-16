@@ -312,3 +312,7 @@ test('translation: a reply that forgets the closing ]} still counts', async () =
 test('strengthening requests skip the model, so they are never turned into a goal', () => {
   for (const t of ['I want to strengthen my core', '想加强膝盖', 'my knees are weak and I want them stronger']) assert.equal(shouldUnderstand(t, null), false, t);
 });
+
+test('healed, pregnancy and soreness skip the model', () => {
+  for (const t of ['my knees are fine now', 'I am pregnant', 'I just had a baby', 'I am so sore from yesterday']) assert.equal(shouldUnderstand(t, null), false, t);
+});
