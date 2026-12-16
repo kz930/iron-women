@@ -178,3 +178,11 @@ export function describeMissing(b) {
   const miss = [!b.heightCm && 'height', !b.weightKg && 'weight (with kg or lb)', !b.age && 'age'].filter(Boolean);
   return miss.length ? miss.join(', ').replace(/, ([^,]*)$/, ' and $1') : '';
 }
+
+// "I'm 5'4, 140 lb, 30" sent any time: height, weight and age all there, with units.
+export function fullBodyStats(t) {
+  const text = String(t ?? '').toLowerCase();
+  if (!/\b(cm|kg|kgs|lb|lbs|pounds?|kilos?)\b|\d\s*'|\bft\b|\bfeet\b|厘米|公斤|斤|米/.test(text)) return null;
+  const b = parseBody(text, {});
+  return b.heightCm && b.weightKg && b.age ? b : null;
+}

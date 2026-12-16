@@ -12,7 +12,7 @@ const ACTIVITIES = [
   { type: 'Yoga', met: 2.8, re: /\byoga\b/ },
   { type: 'Pilates', met: 3, re: /\bpilates\b/ },
   { type: 'HIIT', met: 8, re: /\b(hiit|crossfit|bootcamp|circuit)\b/ },
-  { type: 'Strength', met: 5, re: /\b(lift(?:ed|ing)?|weights?|strength|gym|leg day|upper body|lower body)\b/ },
+  { type: 'Strength', met: 5, re: /\b(lift(?:ed|ing)?|weights?|strength|gym|leg day|upper body|lower body|squats|push-?ups|lunges|burpees|sit-?ups|abs|core)\b/ },
   { type: 'Dance', met: 5, re: /\b(danc(?:e|ed|ing)|zumba)\b/ },
   { type: 'Boxing', met: 9, re: /\b(box(?:ed|ing)|kickboxing)\b/ },
   { type: 'Rowing', met: 7, re: /\brow(?:ed|ing)\b/ },
@@ -30,7 +30,35 @@ const PACE_MIN_PER_KM = { Run: 6.5, Walk: 12, Hike: 15, Cycling: 3, Spin: 3, Swi
 const DONE_CUE = /\b(ran|jogged|walked|hiked|swam|biked|cycled|rode|rowed|danced|lifted|climbed|boxed|did|went|played|finished|completed|just|today i|this morning i|logged?)\b/;
 const ASKING = /\?|\b(want|wanna|give me|can you|could you|plan|workout for|i have \d+|i've got \d+|i got \d+ ?min)\b/;
 
+// Reps of a move she did on her own: "did 50 pushups", "100 squats and 30 sit-ups done".
+const REP_MOVES = [
+  ['push-ups', /push[- ]?ups?|pushups?|俯卧撑/, 3, 8],
+  ['squats', /squats?|深蹲/, 3, 5],
+  ['sit-ups', /sit[- ]?ups?|crunch(?:es)?|仰卧起坐|卷腹/, 3, 4],
+  ['burpees', /burpees?|波比跳?/, 5, 8],
+  ['lunges', /lunges?|弓步/, 3, 5],
+  ['jumping jacks', /jumping jacks?|开合跳/, 1.5, 8],
+  ['pull-ups', /pull[- ]?ups?|chin[- ]?ups?|引体向上/, 4, 8],
+  ['dips', /dips?/, 3, 5],
+  ['glute bridges', /(?:glute )?bridges?|hip thrusts?|臀桥/, 3, 4],
+];
+export function parseReps(t) {
+  if (ASKING.test(t) || !(DONE_CUE.test(t) || /\bdone\b|做了|完成/.test(t))) return null;
+  const sets = t.match(/(\d+)\s*(?:sets?|rounds?|组)\s*(?:of|x|×)?\s*/);
+  const found = [];
+  for (const [name, re, secPerRep, met] of REP_MOVES) {
+    const m = t.match(new RegExp(`(\\d{1,4})\\s*(?:x\\s*)?(?:个|次)?\\s*(?:${re.source})`));
+    if (m) found.push({ name, reps: Number(m[1]) * (sets && t.indexOf(sets[0]) < t.indexOf(m[0]) ? Number(sets[1]) : 1), secPerRep, met });
+  }
+  if (!found.length || found.some((f) => !(f.reps >= 1 && f.reps <= 2000))) return null;
+  const minutes = Math.max(1, Math.round(found.reduce((s, f) => s + f.reps * f.secPerRep, 0) / 60));
+  const met = Math.max(...found.map((f) => f.met));
+  return { type: 'Strength', met, minutes, kcal: null, steps: null, reps: found.map((f) => `${f.reps} ${f.name}`).join(' + ') };
+}
+
 export function parseMove(t) {
+  const reps = parseReps(t);
+  if (reps && !/\b(min|mins|minutes?|hours?|hrs?)\b/.test(t)) return reps;
   if (ASKING.test(t) || !DONE_CUE.test(t)) return null;
   // "did a 5k" with no other word is a run; "walked 5k" is a walk.
   const act = ACTIVITIES.find((a) => a.re.test(t)) ?? (/\b(5k|10k)\b/.test(t) ? ACTIVITIES[0] : null);

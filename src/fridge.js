@@ -115,7 +115,15 @@ export async function fridgeIdeas({ text, pantry = [], avoid = {}, goal = null, 
   const parsed = parseModelIdeas(res.text);
   if (!parsed) return { source: 'fallback', reason: 'malformed', ...builtIn(), telemetry: res.telemetry };
   const allLacking = [...new Set([...lacking, ...parsed.lacking])];
-  const ideas = safeIdeas(parsed.ideas, { avoid, lacking: allLacking }).sort((a, b) => a.missing.length - b.missing.length);
+  // Check "missing" ourselves: a main food in the dish name or its foods that she never said she has.
+  const haveKeys = new Set([...parsePantry(splitHaveLacking(text).haveText.toLowerCase()), ...parsePantry(pantry.join(', ').toLowerCase())]);
+  const checked = parsed.ideas.map((i) => {
+    const needed = parsePantry([i.name, ...i.uses].join(', ').toLowerCase()).filter((k) => !haveKeys.has(k)).map(labelOf);
+    const missing = [...i.missing];
+    for (const n of needed) if (!missing.some((m) => m.toLowerCase().includes(n.toLowerCase()) || n.toLowerCase().includes(m.toLowerCase()))) missing.push(n);
+    return { ...i, missing };
+  });
+  const ideas = safeIdeas(checked, { avoid, lacking: allLacking }).sort((a, b) => a.missing.length - b.missing.length);
   if (!ideas.length) return { source: 'fallback', reason: 'unsafe', ...builtIn(), telemetry: res.telemetry };
   return { source: 'live', reason: null, have: parsed.have, lacking: allLacking, ideas, telemetry: res.telemetry };
 }

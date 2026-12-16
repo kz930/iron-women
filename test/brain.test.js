@@ -626,3 +626,30 @@ test('a progress question mid-setup is answered, then the setup goes on', () => 
   assert.match(r.replies[0], /back to my question[\s\S]*main goal/);
   assert.equal(say('2').intent, 'onboard_experience');
 });
+
+test('UNDO takes back a whole meal message; reps and body stats are understood anytime', async () => {
+  const d = await import('../src/daily.js');
+  const st = {}; const date = '2026-12-15';
+  d.logItems(st, [{ name: 'eggs', qty: 2, kcal: 140, protein: 12 }, { name: 'toast', kcal: 80, protein: 3 }], { date });
+  d.logItems(st, [{ name: 'banana', kcal: 100, protein: 1 }], { date });
+  assert.match(d.handleFoodLog(st, 'undo', { date }).text, /banana/);
+  assert.match(d.handleFoodLog(st, 'undo', { date }).text, /eggs \+ toast/);
+  assert.equal(st.foodLog.entries.length, 0);
+
+  assert.match(chat()('I did 50 pushups').replies[0], /Logged: Strength · 50 push-ups/);
+  assert.match(chat()('做了50个俯卧撑').replies[0], /50 push-ups/);
+  assert.equal(chat()('I did 30 min of squats and lunges').intent, 'move_log');
+  assert.notEqual(chat()('I want to do 100 squats').intent, 'move_log');
+
+  const r = chat()("I'm 5'4 140lb 30");
+  assert.equal(r.intent, 'body_saved');
+  assert.equal(r.state.profile.body.age, 30);
+});
+
+test('fridge ideas: a food she never said she has is listed as needed', async () => {
+  const f = await import('../src/fridge.js');
+  const fake = JSON.stringify({ have: ['eggs', 'spinach', 'rice'], lacking: [], ideas: [{ name: 'Spinach and Egg Fried Rice', minutes: 20, uses: ['eggs', 'spinach', 'rice'], missing: [], steps: ['a'], kcal: 520, protein: 20 }] });
+  const fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: fake } }], usage: {} }), text: async () => '' });
+  const r = await f.fridgeIdeas({ text: 'eggs and spinach', llm: { fetchImpl, apiKey: 'x', baseUrl: 'http://x', model: 'm' } });
+  assert.deepEqual(r.ideas[0].missing, ['rice']);
+});

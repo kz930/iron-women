@@ -1,5 +1,7 @@
 import { parseMovePrefs, SORE } from './movePrefs.js';
 import { foodSafety } from './foodSafety.js';
+import { parseReps } from './moves.js';
+import { fullBodyStats } from './body.js';
 // Understand everyday messages: an open model on Nebius turns what she wrote into one or two of the
 // bot's own commands, which the tested rules in brain.js then carry out. Short exact commands skip this.
 // Only the message text is sent (no phone number). If the model is off, slow or unsure, the rules run as before.
@@ -59,6 +61,8 @@ export function shouldUnderstand(text, state) {
   const t = String(text ?? '').trim();
   if (RULES_KNOW.test(t)) return false;
   if (foodSafety(t)) return false;
+  if (fullBodyStats(t)) return false; // "I'm 5'4, 140 lb, 30": saved by the rules
+  if (parseReps(t.toLowerCase())) return false; // "did 50 pushups": the rules log it exactly
   if (state?.active && /\b(shorter|make it short|less time|too long|swap|replace|switch out)\b|短一点|短点|太长|换掉|换一下/i.test(t)) return false; // change today's workout // eating safety: always the careful, fixed answer
   const mp = parseMovePrefs(t);
   if (mp?.strengthen?.length || mp?.more?.length || mp?.healed?.length || mp?.avoid?.some((k) => k === 'pregnancy' || k === 'postpartum')) return false;

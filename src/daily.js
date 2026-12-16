@@ -76,6 +76,9 @@ export function logItems(state, items, { date, source = 'estimate', meal = null 
   log.entries.push(...entries);
   recordFood(state, date, entries.map((e) => ({ ...e, ...(meal ? { meal } : {}) })));
   state.lastLog = { date, n: entries.length };
+  // How many items each message logged today, so UNDO takes a whole message back.
+  if (state.logSizes?.date !== date) state.logSizes = { date, sizes: [] };
+  state.logSizes.sizes = [...state.logSizes.sizes, entries.length].slice(-30);
   log.entries = log.entries.slice(-30);
   return logReply(state, items);
 }
@@ -134,9 +137,12 @@ export function handleFoodLog(state, t, { date }) {
   if (CAL_Q.test(t) && !/\b(burn|burned|burnt)\b/.test(t)) return { intent: 'eatlog_today', text: todaySoFar(state, date) };
   if (/^(undo|oops|wrong|delete last|remove last)\b/.test(t)) {
     const log = todaysLog(state, date);
-    const gone = log.entries.pop();
-    if (gone) undoFood(state, date);
-    return { intent: 'eatlog_undo', text: gone ? `Removed: ${gone.name} ✅` : 'Nothing to undo today.' };
+    // The whole last message: "2 eggs and toast" is 2 items, and UNDO takes both back.
+    const last = state.logSizes?.date === date ? state.logSizes.sizes.pop() ?? 1 : 1;
+    const gone = log.entries.splice(-Math.max(1, Math.min(last, log.entries.length)));
+    for (let i = 0; i < gone.length; i += 1) undoFood(state, date);
+    delete state.lastLog;
+    return { intent: 'eatlog_undo', text: gone.length ? `Removed: ${gone.map((g) => g.name).join(' + ')} ✅` : 'Nothing to undo today.' };
   }
   const zh = ZH_EAT.test(t);
   if (!zh && (!EAT_WORDS.test(t) || NOT_EATING.test(t))) return null;

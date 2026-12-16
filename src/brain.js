@@ -11,7 +11,7 @@ import { parseEatOut, describeItem } from './eatout.js';
 import { builtInIdeas, splitHaveLacking, formatIdeas, formatPick } from './fridge.js';
 import { parseMove, estimateKcal, recordWorkout, movedToday } from './moves.js';
 import { parsePeriodStart, parseCycleLength, cyclePhase, cycleReport, phaseLine, CYCLE_NOTE, CYCLE_HOW, DEFAULT_LEN, parsePeriodEnd, daysBetween } from './cycle.js';
-import { parseBody, computeTargets, formatTargets, describeMissing, parsePace, parseCustomKcal, PACES, KCAL_MIN, KCAL_MAX } from './body.js';
+import { fullBodyStats, parseBody, computeTargets, formatTargets, describeMissing, parsePace, parseCustomKcal, PACES, KCAL_MIN, KCAL_MAX } from './body.js';
 import {
   localTime, fmtClock, parseClock, parseZone, ZONE_NAMES, reminderState, handleFoodLog, logTotals, todaysLog,
 } from './daily.js';
@@ -587,7 +587,7 @@ function logMove(state, move, { now, tz, date }) {
   const today = dateKey(now, tz);
   const yesterday = dateKey(new Date(now.getTime() - 86400000), tz);
   const kcal = move.kcal ?? estimateKcal(move, state.profile?.body?.weightKg);
-  recordWorkout(state, date, { type: move.type, minutes: move.minutes, kcal, kcalSource: move.kcal ? 'you' : 'estimate', source: 'self', ...(move.steps ? { steps: move.steps } : {}) });
+  recordWorkout(state, date, { type: move.type, minutes: move.minutes, kcal, kcalSource: move.kcal ? 'you' : 'estimate', source: 'self', ...(move.steps ? { steps: move.steps } : {}), ...(move.reps ? { reps: move.reps } : {}) });
   const first = state.lastDate !== today;
   if (first) {
     state.streak = state.lastDate === yesterday ? state.streak + 1 : 1;
@@ -596,7 +596,7 @@ function logMove(state, move, { now, tz, date }) {
   }
   state.total += 1;
   const hide = state.profile?.hideNumbers;
-  const what = move.steps ? `${move.steps.toLocaleString('en-US')} steps (~${move.minutes} min)` : `${move.minutes} min`;
+  const what = move.reps ? `${move.reps} (~${move.minutes} min)` : move.steps ? `${move.steps.toLocaleString('en-US')} steps (~${move.minutes} min)` : `${move.minutes} min`;
   const burn = hide ? '' : ` · ${move.kcal ? '' : '~'}${fmtN(kcal)} cal burned`;
   return `✅ Logged: ${move.type} · ${what}${burn}\n🔥 Streak: ${plural(state.streak, 'day')} · Workouts: ${state.total}${weekLine(state, today)}` +
     (first ? '' : '\nNice, more movement today 💪') + '\nText DASHBOARD to see your week.';
@@ -1269,6 +1269,8 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
   if (state.onboarding === 'body' && !/\d|[一二三四五六七八九十百]|^skip\b|^(no|nope|不|算了)/.test(t)) {
     state.onboarding = null; delete state.bodyOnly; delete state.bodyDraft;
   }
+  // Height, weight and age sent outside setup: save them and give the daily targets, like CALORIES does.
+  if (!state.onboarding && fullBodyStats(t)) { state.onboarding = 'body'; state.bodyOnly = true; }
   const inSetup = ['body', 'pace', 'diet', 'style', 'reminders'].includes(state.onboarding);
   if (!inSetup) {
     const daily = handleReminderCommands(state, t, { now, tz, mealId, mealUrl });
