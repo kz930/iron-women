@@ -305,6 +305,37 @@ export const EXERCISES = {
     steps: ['Stand facing a high cable with a bar or rope, elbows tucked by your sides.', 'Push down until your arms are straight.', 'Let it come back up slowly to about chest height.'],
     mistake: 'Elbows drifting forward. Keep them pinned by your sides.',
   },
+  // Gentle moves that build up a weak spot (knees, hips, ankles, shoulders, neck)
+  'Side-lying leg raises (each side)': {
+    muscles: 'Hips, outer glutes', cue: 'lie on your side, lift the top leg',
+    steps: ['Lie on your side, legs straight, head resting on your arm.', 'Lift the top leg slowly to about hip height, toes facing forward.', 'Lower it slowly. Switch sides halfway.'],
+    mistake: 'Rolling your hips back. Keep them stacked and the move small.',
+  },
+  'Clamshells (each side)': {
+    muscles: 'Hips, glutes', cue: 'on your side, open your knees like a shell',
+    steps: ['Lie on your side, knees bent, feet together.', 'Keep your feet touching and lift the top knee up.', 'Lower it slowly. Switch sides halfway.'],
+    mistake: 'Rolling your body back. Keep your hips still and open only as far as feels good.',
+  },
+  'Calf raises': {
+    muscles: 'Calves, ankles', cue: 'rise onto your toes, lower slowly',
+    steps: ['Stand tall, holding a wall or chair for balance.', 'Rise up onto your toes as high as you can.', 'Lower your heels slowly, taking 2 seconds.'],
+    mistake: 'Dropping fast. Lower slowly, and keep your ankles from rolling out.',
+  },
+  'Single-leg balance (each side)': {
+    muscles: 'Ankles, knees, hips', cue: 'stand on one foot, hold a wall if needed',
+    steps: ['Stand next to a wall or chair.', 'Lift one foot a little off the floor and balance on the other.', 'Keep a soft knee. Switch feet halfway.'],
+    mistake: 'Locking the standing knee. Keep it a little bent, and touch the wall whenever you need.',
+  },
+  'Wall angels': {
+    muscles: 'Shoulders, upper back', cue: 'back on a wall, slide arms up and down',
+    steps: ['Stand with your back, head and bottom against a wall.', 'Raise your arms like a goal post, backs of the hands toward the wall.', 'Slide your arms up slowly, then back down. Stop where it pinches.'],
+    mistake: 'Arching your lower back off the wall. Keep your ribs down and the move pain-free.',
+  },
+  'Chin tucks': {
+    muscles: 'Neck, upper back', cue: 'pull your chin straight back',
+    steps: ['Sit or stand tall, looking straight ahead.', 'Gently pull your chin straight back, like making a double chin.', 'Hold 2 seconds, then relax.'],
+    mistake: 'Tipping your head down. Move straight back, small and gentle.',
+  },
 };
 
 export function infoFor(name) {

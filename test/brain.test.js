@@ -550,3 +550,15 @@ test('a goal in her own words sets the goal and gives a safe pace', () => {
   assert.equal(chat()('goal build muscle').state.profile.goal, 'muscle');
   assert.equal(chat()('I want 30 min legs').intent, 'plan');
 });
+
+test('a weak spot adds one gentle move, and every workout has a form check', () => {
+  const say = chat();
+  assert.equal(say('weak knees').intent, 'moves');
+  const legs = say('30 min legs').replies[0];
+  assert.match(legs, /2 rounds × 10 times \([^)]*\) 💚 gentle, for your knees/);
+  assert.doesNotMatch(legs, /squats:|lunges|step-up|wall sit/i);
+  assert.match(legs, /⚠️ Form check, [a-z -]+: /);
+  assert.match(chat()('30 min at the gym, full body').replies[0], /⚠️ Form check, leg press:/);
+  assert.equal(chat()('bad shoulder').intent, 'moves', 'a body part, not an arms day');
+  assert.match(chat()('weak core').replies[0], /adds a gentle move to build your core up/);
+});

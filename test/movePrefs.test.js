@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handle, buildWorkout } from '../src/brain.js';
-import { parseMovePrefs, mergeMovePrefs, describeMovePrefs } from '../src/movePrefs.js';
+import { parseMovePrefs, mergeMovePrefs, describeMovePrefs, avoids } from '../src/movePrefs.js';
 import { suggestionsFor } from '../src/app.js';
 
 const NOW = new Date('2026-12-12T20:00:00Z');
@@ -106,4 +106,22 @@ test('a move preference during setup is saved and the setup question is asked ag
   assert.equal(k.intent, 'moves');
   assert.match(k.replies.join('\n'), /What's your main goal\?/);
   assert.deepEqual(state.moves.avoid, ['knees']);
+});
+
+test('more body parts: shoulders, neck, hips, ankles', () => {
+  assert.deepEqual(parseMovePrefs('bad shoulder').avoid, ['shoulders']);
+  assert.deepEqual(parseMovePrefs('stiff neck').avoid, ['neck']);
+  assert.deepEqual(parseMovePrefs('my hip hurts').avoid, ['hips']);
+  assert.deepEqual(parseMovePrefs('sprained ankle').avoid, ['ankles']);
+  assert.ok(avoids({ avoid: ['shoulders'] }, 'Pike push-ups'));
+  assert.ok(!avoids({ avoid: ['shoulders'] }, 'Wall angels'));
+});
+
+test('weak or strengthen: keep hard moves out and build the area up', () => {
+  assert.deepEqual(parseMovePrefs('weak knees'), { avoid: ['knees'], like: [], cardio: undefined, strengthen: ['knees'] });
+  assert.deepEqual(parseMovePrefs('I want to strengthen my core').strengthen, ['core']);
+  assert.deepEqual(parseMovePrefs('I want to strengthen my core').avoid, []);
+  assert.deepEqual(parseMovePrefs('想加强膝盖').strengthen, ['knees']);
+  assert.equal(parseMovePrefs('I want to get stronger'), null, 'a goal, not a body part');
+  assert.deepEqual(mergeMovePrefs({ avoid: [], like: [] }, { strengthen: ['core'] }).strengthen, ['core']);
 });

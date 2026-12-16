@@ -67,8 +67,12 @@ const HARD_ON = {
   knees: /child's pose|low lunge|pigeon|cat-cow|thread the needle|half squats/i,
   wrists: /cat-cow|downward dog|wall push-ups|thread the needle/i,
   back: /cobra/i,
+  shoulders: /wall push-ups|downward dog|thread the needle/i,
+  neck: /cobra/i,
+  hips: /pigeon|low lunge|leg swings|figure-4/i,
+  ankles: /leg swings|half squats|low lunge/i,
 };
-const SAFE_SWAP = { 'Slow half squats': 'Glute bridges', "Child's pose": 'Knees-to-chest hug', 'Cat-cow': 'Torso twists', 'Wall push-ups': 'Arm circles', 'Cobra stretch': 'Knees-to-chest hug' };
+const SAFE_SWAP = { 'Leg swings (each side)': 'March in place', 'Figure-4 glute stretch (each side)': 'Knees-to-chest hug', 'Slow half squats': 'Glute bridges', "Child's pose": 'Knees-to-chest hug', 'Cat-cow': 'Torso twists', 'Wall push-ups': 'Arm circles', 'Cobra stretch': 'Knees-to-chest hug' };
 const hardOn = (prefs, name) => (prefs?.avoid ?? []).some((k) => HARD_ON[k]?.test(name));
 
 function fit(list, prefs) {
