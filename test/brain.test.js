@@ -516,3 +516,37 @@ test('height/weight question: a message with no numbers is answered, numbers sti
   assert.equal(after('165 cm, 60 kg, 25').intent, 'body_saved');
   assert.equal(after('skip').intent, 'onboard_skipped');
 });
+
+test('experience sets the level after the first workout, unless she already said too easy or too hard', () => {
+  const levelAfter = (exp, extra = []) => {
+    const say = chat();
+    for (const t of ['hi', '20 min at home', ...extra, 'done', '2', exp, '3', 'skip']) say(t);
+    return say('20 min at home').replies[0].match(/level (\d)/)[1];
+  };
+  assert.equal(levelAfter('1'), '1');
+  assert.equal(levelAfter('3'), '3');
+  const say = chat();
+  for (const t of ['hi', '20 min at home', 'done too easy', '2', '1', '3', 'skip']) say(t);
+  assert.match(say('20 min at home').replies[0], /level 3/, 'her "too easy" wins over "just starting"');
+});
+
+test('distances become minutes, and a run with no time asks how long', () => {
+  const one = (...msgs) => { const say = chat(); let r; for (const m of msgs) r = say(m); return r.replies[0]; };
+  assert.match(one('walked 5k'), /Walk · 60 min/);
+  assert.match(one('ran 3 miles'), /Run · 31 min/);
+  assert.match(one('did a 5k'), /Run · 33 min/);
+  assert.match(one('ran'), /How long did you run\?/);
+  assert.match(one('ran', '30'), /Logged: Run · 30 min/);
+  assert.match(one('ran', '20 min at home'), /20-min Full-body workout/);
+});
+
+test('a goal in her own words sets the goal and gives a safe pace', () => {
+  const say = chat();
+  const r = say('I want to lose 10 pounds by christmas');
+  assert.equal(r.intent, 'goal_set');
+  assert.match(r.replies[0], /lose fat 🎯[\s\S]*10 lb takes about 5 to 10 weeks/);
+  assert.equal(r.state.profile.goal, 'fat_loss');
+  assert.match(chat()('I want to lose 5 kg').replies[0], /5 kg takes about/);
+  assert.equal(chat()('goal build muscle').state.profile.goal, 'muscle');
+  assert.equal(chat()('I want 30 min legs').intent, 'plan');
+});

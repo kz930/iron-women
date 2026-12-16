@@ -26,7 +26,7 @@ test('workouts she texts in are understood, with minutes, steps and her own calo
   assert.equal(parseMove('i have 30 minutes at home and want to work my legs'), null);
   assert.equal(parseMove('45 min gym, chest and shoulders'), null);
   assert.equal(parseMove('can you give me a 20 min run?'), null);
-  assert.equal(parseMove('i ran'), null); // no time: not enough to log
+  assert.equal(parseMove('i ran').minutes, null); // no time: the coach asks how long
 });
 
 test('logging a workout by text: reply, streak and the day history; requests still get a plan', () => {

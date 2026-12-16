@@ -18,6 +18,8 @@ WORKOUTS
 - "done" / "done too easy" / "done too hard" : she finished the workout
 - "<N> min stretch" : she wants a yoga or stretch session now (拉伸, 瑜伽, 伸展, 想拉伸一下). Use 15 if she gives no minutes
 - "warm up" / "cool down" : she wants a short warm-up (热身) or cool-down (放松) now
+- "ran 5 km" / "walked 3 miles" : a distance she did. Keep the distance and its unit; never turn km or miles into minutes
+- "ran" / "walked" : she did it but gave no time or distance
 - "ran <N> min" / "walked <N> min" / "did yoga <N> min" : log a workout she did on her own. Only when she says she ALREADY did it (跑了, 做了瑜伽)
 - "skip" : she is resting today
 - "sleep, jog tomorrow" / "not now" / "tired" : she won't train now (keep "sleep" and any move she plans for later)
@@ -30,6 +32,7 @@ FOOD
 - "I have <ingredients>" : dinner ideas from her fridge
 - "grocery list"
 BODY
+- "goal lose fat <amount>" / "goal build muscle" / "goal get stronger" / "goal feel healthier" : what she wants to achieve ("I want to lose 10 pounds by christmas", 想减肥). Keep any amount like "10 lb". Never "stats"
 - "my period started <today|dec 3|yesterday|3 days ago>" (来了, 来月经了, started with no day: today) / "period ended <yesterday|today|dec 8>" / "cycle" / "cycle off"
 - "bad knees" / "bad back" / "no jumping" / "no <move>" / "I love <move>" / "moves" / "clear moves"
 - "calories" : her daily calorie target

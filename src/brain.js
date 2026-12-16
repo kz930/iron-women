@@ -1136,6 +1136,25 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       list.map((x, i) => `${i + 1}. ${shortName(x.name)}: ${x.sec} sec${/\(each side\)/.test(x.name) ? ' each side' : ''}${infoFor(x.name) ? ` (${infoFor(x.name).cue})` : ''}`).join('\n') +
       (warm ? (link || '\nThen text your time and place for today\'s workout.') : '\nBreathe slowly. Want more? Text STRETCH for 15 min of yoga & stretching.'));
   }
+  // A goal in her own words ("I want to lose 10 pounds by Christmas", "goal build muscle"): set it, and give a safe pace.
+  // Right after the first hello, a goal answer starts the setup questions instead (below).
+  const goalSay = !state.onboarding && !asksWorkout && !(state.resumeSetup === 'goal' && !state.profile && !state.active) &&
+    t.match(/^(?:goal\b|my goal is|i want to|i'd like to|i wanna|i need to|i'm trying to|im trying to|trying to|help me|i want)\s*(?:to\s+)?(lose|drop|shed|slim|build|gain|tone|get stronger|get fit|get healthier|be healthier|feel)\b.*$|^我?(?:想|要)(?:减肥|减脂|瘦|增肌)/);
+  if (goalSay && parseGoal(t)) {
+    const goal = parseGoal(t);
+    state.profile = { ...(state.profile ?? { skipped: true }), goal };
+    if (state.resumeSetup === 'goal') state.resumeSetup = 'experience';
+    if (state.profile.body) retarget(state);
+    const amt = t.match(/(\d+(?:\.\d+)?)\s*(lbs?|pounds?|kg|kgs|kilos?|公斤|斤)/);
+    const kg = amt ? Number(amt[1]) * (/^(lb|pound)/.test(amt[2]) ? 0.4536 : amt[2] === '斤' ? 0.5 : 1) : null;
+    const lb = kg ? Math.round(kg / 0.4536) : null;
+    const pace = goal === 'fat_loss'
+      ? (kg ? `\nA safe pace is about 1 to 2 lb (0.5 to 1 kg) a week, so ${/^(lb|pound)/.test(amt[2]) ? `${lb} lb` : `${amt[1]} ${amt[2] === '斤' ? '斤' : 'kg'}`} takes about ${Math.max(1, Math.ceil(lb / 2))} to ${Math.max(1, Math.ceil(lb))} weeks. Faster usually comes back, so I'll keep it steady.`
+        : '\nA safe pace is about 1 to 2 lb (0.5 to 1 kg) a week.')
+      : '';
+    const target = state.profile.body ? '' : '\nText CALORIES for a daily calorie and protein target.';
+    return out('goal_set', `Got it: ${GOALS[goal].label.toLowerCase()} 🎯 Your workouts and meals now fit that goal.${pace}${target}\nWhen you're ready, text your time and place, like "30 min at home".`);
+  }
   // EQUIPMENT: what she has at home, and a number to change it.
   if (/^(?:my |home )?(?:equipment|gear|kit)(?: at home)?$|^(?:我的)?器械$/.test(t)) {
     state.menu = 'equipment';
@@ -1201,8 +1220,20 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       return out('moves', andSetup(got));
       }
     }
+    // The answer to "How long did you run?": a number of minutes logs it.
+    if (state.pendingMove) {
+      // "20 min at home" is a new workout request, not the answer.
+      const n = req.equipment || req.focus || /\b(at home|gym|workout)\b/.test(t) ? null : req.minutes ?? (bareNumber ? Number(wordsToDigits(t).trim()) : null);
+      const pm = state.pendingMove; delete state.pendingMove;
+      if (n >= 1 && n <= 600) return out('move_log', logMove(state, { ...pm, minutes: n }, { now, tz, date: local.date }));
+    }
     // "ran 30 min", "did yoga for 45 minutes, 200 cal": a workout she did on her own.
     const move = parseMove(t);
+    if (move && move.minutes == null && !(state.active && /\b(done|finished|completed?)\b/.test(t))) {
+      state.pendingMove = { type: move.type, met: move.met, kcal: null, steps: null };
+      const verb = { Run: 'run', Walk: 'walk', Hike: 'hike', Swim: 'swim', Cycling: 'ride' }[move.type];
+      return out('ask_move_minutes', `Nice! 💪 How long did you ${verb ?? 'go'}? Reply with minutes, like "30".`);
+    }
     if (move && !(state.active && /\b(done|finished|completed?)\b/.test(t))) return out('move_log', logMove(state, move, { now, tz, date: local.date }));
     // Private progress page link.
     if (/^(dashboard|my dashboard|my progress|progress page|progress link|new link|my link)$/.test(t)) {
@@ -1401,7 +1432,8 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       const experience = parseExperience(t);
       if (!experience) return out('onboard_retry', 'Please reply 1, 2 or 3.\n' + EXPERIENCE_Q);
       state.profile.experience = experience;
-      if (state.total === 0) state.level = EXPERIENCE[experience].level;
+      // Her experience sets the level, unless she has already told me "too easy" or "too hard".
+      if (!state.levelTuned) state.level = EXPERIENCE[experience].level;
       state.onboarding = 'days';
       return out('onboard_days', DAYS_Q);
     } else if (state.onboarding === 'days') {
@@ -1442,6 +1474,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
         (resumeFlow ? `\n\nNow a few quick questions so the next ones fit you (text SKIP anytime):\n${{ goal: GOAL_Q, experience: EXPERIENCE_Q, days: DAYS_Q }[resumeFlow]}` : ''));
     }
     const fb = feedbackOf(t);
+    if (fb) state.levelTuned = true;
     const before = state.level;
     state.level = Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, state.level + fb));
     state.lastWorkout = { minutes: w.minutes, equipment: w.equipment, focus: w.focus };
@@ -1476,6 +1509,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
 
   if (/^(too easy|too hard|easier|harder)$/.test(t)) {
     const before = state.level, dir = feedbackOf(t);
+    state.levelTuned = true;
     state.level = Math.min(MAX_LEVEL, Math.max(MIN_LEVEL, state.level + dir));
     return out('adjust', `Got it. ${levelChangeText(state, before, state.level, dir)}${state.level !== before ? '\nSay "too hard" or "too easy" anytime to change it.' : ''}`);
   }

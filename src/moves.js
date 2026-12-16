@@ -3,7 +3,7 @@
 
 // Rough calories per kg per hour (MET values from the Compendium of Physical Activities).
 const ACTIVITIES = [
-  { type: 'Run', met: 9.8, re: /\b(ran|run|running|jog(?:ged|ging)?|5k|10k)\b/ },
+  { type: 'Run', met: 9.8, re: /\b(ran|run|running|jog(?:ged|ging)?)\b/ },
   { type: 'Walk', met: 3.5, re: /\b(walk(?:ed|ing)?|steps)\b/ },
   { type: 'Hike', met: 6, re: /\bhik(?:e|ed|ing)\b/ },
   { type: 'Cycling', met: 7.5, re: /\b(bik(?:e|ed|ing)|cycl(?:e|ed|ing)|rode)\b/ },
@@ -23,13 +23,17 @@ const ACTIVITIES = [
   { type: 'Sports', met: 6.5, re: /\b(basketball|soccer|volleyball|football)\b/ },
 ];
 
+// Minutes per km at an easy pace, for distances.
+const PACE_MIN_PER_KM = { Run: 6.5, Walk: 12, Hike: 15, Cycling: 3, Spin: 3, Swim: 25, Rowing: 5, Elliptical: 7 };
+
 // It must sound done, not asked for: "I have 30 minutes, want legs" is a workout request.
 const DONE_CUE = /\b(ran|jogged|walked|hiked|swam|biked|cycled|rode|rowed|danced|lifted|climbed|boxed|did|went|played|finished|completed|just|today i|this morning i|logged?)\b/;
 const ASKING = /\?|\b(want|wanna|give me|can you|could you|plan|workout for|i have \d+|i've got \d+|i got \d+ ?min)\b/;
 
 export function parseMove(t) {
   if (ASKING.test(t) || !DONE_CUE.test(t)) return null;
-  const act = ACTIVITIES.find((a) => a.re.test(t));
+  // "did a 5k" with no other word is a run; "walked 5k" is a walk.
+  const act = ACTIVITIES.find((a) => a.re.test(t)) ?? (/\b(5k|10k)\b/.test(t) ? ACTIVITIES[0] : null);
   if (!act) return null;
   let minutes = null;
   const h = t.match(/(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hours?)\b(?:\s*(?:and\s*)?(\d+)\s*(?:m|min|mins|minutes?)\b)?/);
@@ -40,6 +44,14 @@ export function parseMove(t) {
   let stepCount = null;
   if (steps) stepCount = Number(steps[1].replace(/,/g, '')) * (/\d\s*k\s*steps/.test(t) ? 1000 : 1);
   if (!minutes && stepCount) minutes = Math.round(stepCount / 100); // about 100 steps a minute
+  // A distance ("walked 5k", "ran 3 miles", "5公里"): minutes at an easy, usual pace.
+  const dist = !minutes && !stepCount && t.match(/(\d+(?:\.\d+)?)\s*(k|km|kms|kilometers?|kilometres?|mi|miles?|公里)(?![a-z])/);
+  if (dist) {
+    const km = Number(dist[1]) * (/^mi/.test(dist[2]) ? 1.6 : 1);
+    minutes = Math.round(km * (PACE_MIN_PER_KM[act.type] ?? 10));
+  }
+  // She did it but didn't say how long ("ran", "went for a walk"): ask.
+  if (minutes == null && t.split(/\s+/).length <= 6 && !/\d/.test(t)) return { type: act.type, met: act.met, minutes: null, kcal: null, steps: null };
   if (!(minutes >= 1 && minutes <= 600)) return null;
   const cal = t.match(/(\d{2,4})\s*(?:cal|cals|kcal|calories)\b/);
   const kcal = cal && Number(cal[1]) <= 3000 ? Number(cal[1]) : null;
