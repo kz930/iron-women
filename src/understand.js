@@ -34,7 +34,8 @@ FOOD
 BODY
 - "goal lose fat <amount>" / "goal build muscle" / "goal get stronger" / "goal feel healthier" : what she wants to achieve ("I want to lose 10 pounds by christmas", 想减肥). Keep any amount like "10 lb". Never "stats"
 - "my period started <today|dec 3|yesterday|3 days ago>" (来了, 来月经了, started with no day: today) / "period ended <yesterday|today|dec 8>" / "cycle" / "cycle off"
-- "bad knees" / "bad back" / "no jumping" / "no <move>" / "I love <move>" / "moves" / "clear moves"
+- "weak knees" / "weak core" / "weak back" : she wants to make a body part stronger (strengthen my core, 加强膝盖). Never a goal
+- "bad knees" / "bad back" / "bad shoulder" / "no jumping" / "no <move>" / "I love <move>" / "moves" / "clear moves"
 - "calories" : her daily calorie target
 REMINDERS
 - "workout <time>" (daily nudge to move, like "workout 7am") / "morning <time>" / "summary <time>" / "no workout reminder" / "reminders off" / "time zone <city>"
@@ -55,6 +56,7 @@ export function shouldUnderstand(text, state) {
   if (!couldUnderstand(text, state)) return false;
   const t = String(text ?? '').trim();
   if (RULES_KNOW.test(t)) return false;
+  if (parseMovePrefs(t)?.strengthen?.length) return false; // "strengthen my core", "想加强膝盖": the rules know these exactly
   if (CJK.test(t)) return true;
   return t.split(/\s+/).length >= 4;
 }

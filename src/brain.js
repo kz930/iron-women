@@ -1161,7 +1161,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
   // Right after the first hello, a goal answer starts the setup questions instead (below).
   const goalSay = !state.onboarding && !asksWorkout && !(state.resumeSetup === 'goal' && !state.profile && !state.active) &&
     t.match(/^(?:goal\b|my goal is|i want to|i'd like to|i wanna|i need to|i'm trying to|im trying to|trying to|help me|i want)\s*(?:to\s+)?(lose|drop|shed|slim|build|gain|tone|get stronger|get fit|get healthier|be healthier|feel)\b.*$|^我?(?:想|要)(?:减肥|减脂|瘦|增肌)/);
-  if (goalSay && parseGoal(t)) {
+  if (goalSay && parseGoal(t) && !parseMovePrefs(t)?.strengthen?.length) {
     const goal = parseGoal(t);
     state.profile = { ...(state.profile ?? { skipped: true }), goal };
     if (state.resumeSetup === 'goal') state.resumeSetup = 'experience';

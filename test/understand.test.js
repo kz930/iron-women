@@ -308,3 +308,7 @@ test('translation: a reply that forgets the closing ]} still counts', async () =
   const out = await toChinese({ fetchImpl, baseUrl: 'https://x/v1', apiKey: 'k', model: 'm', replies: ['Text CYCLE OFF anytime.'] });
   assert.equal(out[0], '随时发 CYCLE OFF');
 });
+
+test('strengthening requests skip the model, so they are never turned into a goal', () => {
+  for (const t of ['I want to strengthen my core', '想加强膝盖', 'my knees are weak and I want them stronger']) assert.equal(shouldUnderstand(t, null), false, t);
+});
