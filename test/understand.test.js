@@ -445,3 +445,38 @@ test('memory works from the very first question', async () => {
   const hi = await app.brain({ text: 'hi', session: 'n1' });
   assert.equal(hi.body.intent, 'welcome'); // still a real welcome
 });
+
+test('round 15: safety is remembered, moment questions are answered, plans for tomorrow are not workouts', async () => {
+  const { realCommands } = await import('../src/realCommands.js');
+  assert.ok(!realCommands('Vegan dinner ideas coming up!'));
+  const seen = [];
+  const config = { ...configFromEnv({ NEBIUS_API_KEY: 'k', NEBIUS_MODEL_ID: 'm' }), personHashSecret: 'x' };
+  let routeTo = '{"chat":true}';
+  const fetchImpl = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    const route = /route text messages/.test(body.messages[0].content);
+    if (!route) seen.push(body.messages);
+    return { ok: true, json: async () => ({ choices: [{ message: { content: route ? routeTo : 'Coach answer.' } }], model: body.model }) };
+  };
+  const store = new Store(null);
+  const app = createApp({ config, store, fetchImpl, now: () => new Date('2026-12-13T05:00:00Z') });
+  const say = async (text) => (await app.brain({ text, session: 'r15' })).body;
+  await say('skip');
+  assert.equal((await say('i fainted at the gym yesterday')).intent, 'safety_urgent');
+  await say('should i keep going');
+  assert.match(seen.at(-1)[0].content, /not to work out until a doctor/);
+  assert.ok(seen.at(-1).some((m) => /fainted/.test(m.content)));
+  routeTo = '{"commands":["meals"]}';
+  assert.equal((await say('what should i eat before working out')).intent, 'chat');
+  routeTo = '{"commands":["90 min at home"]}';
+  assert.equal((await say("i'm going hiking for 3 hours tomorrow")).intent, 'chat');
+  routeTo = '{"commands":["calories"]}';
+  assert.equal((await say('what else burns fat')).intent, 'chat');
+});
+
+test('the coach keeps number ranges, and a food idea she did not eat is not logged', async () => {
+  const appSnack = appWith((t) => (/dairy/.test(t) ? '{"commands":["I had a banana with peanut butter"]}' : '{"chat":true}'));
+  await appSnack.brain({ text: 'skip', session: 'd1' });
+  const r = await appSnack.brain({ text: 'something without dairy?', session: 'd1' });
+  assert.notEqual(r.body.intent, 'eatlog');
+});

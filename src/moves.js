@@ -11,6 +11,7 @@ const ACTIVITIES = [
   { type: 'Cycling', met: 7.5, re: /\b(bik(?:e|ed|ing)|cycl(?:e|ed|ing)|rode|exercise bike|stationary bike)\b/ },
   { type: 'Spin', met: 8.5, re: /\b(spin|peloton)\b/ },
   { type: 'Swim', met: 7, re: /\bsw(?:im|am|imming)\b/ },
+  { type: 'Stretch', met: 2.3, re: /\b(?:stretched|stretching)\b/ },
   { type: 'Yoga', met: 2.8, re: /\byoga\b/ },
   { type: 'Pilates', met: 3, re: /\bpilates\b/ },
   { type: 'HIIT', met: 8, re: /\b(hiit|crossfit|bootcamp|circuit)\b/ },
@@ -101,6 +102,7 @@ export function parseMove(t) {
   // "did a 5k" with no other word is a run; "walked 5k" is a walk.
   const act = ACTIVITIES.find((a) => a.re.test(t)) ?? (/\b(5k|10k)\b/.test(t) ? ACTIVITIES.find((a) => a.type === 'Run') : null);
   if (!act) return null;
+  if (act.type === 'Stretch' && !/\d|hour/.test(t)) return null; // "stretching" alone: maybe a request
   let minutes = null;
   const h = t.match(/(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hours?)\b(?:\s*(?:and\s*)?(\d+)\s*(?:m|min|mins|minutes?)\b)?/);
   const m = t.match(/\b(\d{1,3})\s*(?:m|min|mins|minutes?)\b|\b(\d+)\s*(?:min|mins|minutes?)\b/);

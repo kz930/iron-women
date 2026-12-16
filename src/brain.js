@@ -342,7 +342,7 @@ export const TODAY_EDIT = /^(?:actually |oh |sorry |wait |ok |can you |please )*
 
 const RECIPE_ASK = /\b(?:give me|send me|suggest|recommend|ideas? for|any|need|want|what'?s a good|a good|an easy|a quick|a healthy|show me)\b.*\b(?:breakfasts?|lunch(?:es)?|dinners?|snacks?|meals?|recipes?)\b|\b(?:breakfast|lunch|dinner|snack|meal)s? (?:ideas?|options?|recipes?)\b|^(?:a |an |some )?(?:high[- ]protein|low[- ]cal(?:orie)?|low[- ]carb|healthy|easy|quick|cheap|vegan|vegetarian|veggie|plant[- ]based|pescatarian|gluten[- ]free|dairy[- ]free)(?: (?:high[- ]protein|low[- ]carb|healthy|easy|quick|cheap|vegan|vegetarian|veggie|plant[- ]based|gluten[- ]free|dairy[- ]free))* (?:breakfasts?|lunch(?:es)?|dinners?|snacks?|meals?|recipes?)(?: ideas?)?[.!?]*$|^(?:a |an |some )?(?:breakfasts?|lunch(?:es)?|dinners?|snacks?|meals?)(?: ideas?)? (?:under|below|less than) \d{3}(?: ?(?:cal|cals|calories|kcal))?[.!?]*$/;
 
-const STATS_ASK = /\b(stats|streak|progress)\b|\bhow many (?:workouts|times)\b.*\b(?:did i|have i|this week|this month)\b|^how am i doing|^how('?s| is) my (week|progress)|我(练|做)得怎么样|我的进度/;
+const STATS_ASK = /\b(stats|streak|progress)\b|^what did i do (?:today|this week|this month)\b|\bhow many (?:workouts|times)\b.*\b(?:did i|have i|this week|this month)\b|^how am i doing|^how('?s| is) my (week|progress)|我(练|做)得怎么样|我的进度/;
 const statsText = (state, today) => `Streak: ${plural(state.streak, 'day')} 🔥 · Workouts: ${state.total}${weekLine(state, today) || ` · This week: ${plural(new Set((state.history ?? []).filter((d) => d >= weekStartKey(today) && d <= today)).size, 'day')}`} · Level ${state.level}/5\nText DASHBOARD for your charts: today, week, month and trend.`;
 
 function formatWorkout(w, assumedEquipment, url) {
@@ -546,6 +546,18 @@ function handleReminderCommands(state, t, { now, tz, mealId, mealUrl }) {
   if (/^(?:no|no more|stop|stop the|turn off|cancel|i don'?t (?:want|need)) (?:the |my |any )?(?:summary|summaries|evenings?|night(?:ly)?|9 ?pm)(?: messages?| summar(?:y|ies)| texts?| check-?ins?)?(?: please)?[.!]?$/.test(t) || /^(?:please )?(?:stop|don'?t|do not) (?:texting|messaging|sending|text|message) me (?:in the evenings?|at night|every (?:evening|night)|each (?:evening|night))(?: anymore| please)?[.!]?$/.test(t)) {
     r.evening = null;
     return { intent: 'reminders', text: 'No more evening summaries ✅\n' + status() };
+  }
+  // "only workout reminders": the workout nudge stays, morning and evening go.
+  if (/^(?:just|only) (?:the |my )?(?:workout|exercise|gym) (?:reminders?|nudges?)(?: please)?[.!]?$/.test(t)) {
+    r.morning = null; r.evening = null;
+    if (r.workout == null) return { intent: 'reminders', text: 'Got it: only workout reminders ✅ What time should I remind you? For example: WORKOUT 6pm' };
+    r.on = true;
+    return { intent: 'reminders', text: 'Got it: only workout reminders ✅\n' + status() };
+  }
+  // "send me meals in the morning": the morning message (it has the day's meals).
+  if (/^(?:(?:also|and|can you|could you|please) )*(?:send|text|give) me (?:my |the |today'?s )?(?:meals?|meal plan|menu|food)(?: plan)? (?:in the|every|each) mornings?(?: please)?[.!]?$/.test(t)) {
+    r.on = true; r.morning ??= 8 * 60;
+    return { intent: 'reminders', text: `Got it ☀️ Every morning at ${fmtClock(r.morning)} (${zone()}) I'll text you the day's meals. Change the time with MORNING 7:30.` };
   }
   const mTime = t.match(/^(?:morning|wake ?up|morning message)s?\s+(?:at\s+)?(.+)$/);
   if (mTime) {
@@ -1160,12 +1172,16 @@ const ASK = String.raw`(?:safe|ok|okay|fine|can i|could i|should i|is it bad|all
 export const EXERCISE_Q = new RegExp(String.raw`\b${ASK}\b.*\b${EX}\b|\b${EX}\b.*\b${ASK}\b|^(?:what|how) about\b.*\b${EX}\b|^(?:and|or|can i do|is|are)\b.*\b${EX}\b.*\?`);
 // "I'm new to working out", "beginner": start easy, unless she already tuned the level. Also used on her own words when the AI rewrote them.
 export function noteBeginner(state, t) {
-  if (state && !state.levelTuned && !state.total && /\b(?:i'?m|i am|im)(?: \d{2}(?: years old)?(?: and)?)? (?:new|a beginner|just starting|starting out|really out of shape|out of shape|so out of shape)\b|\bnew to (?:working out|this|exercise|fitness)\b|\bbeginner\b|\bnever (?:worked out|exercised)\b|\bwant to start working out\b/.test(String(t).toLowerCase())) state.level = MIN_LEVEL;
+  if (state && !state.levelTuned && !state.total && /\b(?:i'?m|i am|im)(?: \d{2}(?: years old)?(?: and)?)? (?:new|a beginner|just starting|starting out|really out of shape|out of shape|so out of shape)\b|\bnew to (?:working out|this|exercise|fitness)\b|\bbeginner\b|\bnever (?:worked out|exercised)\b|\bwant to start working out\b|\bhaven'?t (?:worked out|exercised|trained|been to the gym) (?:in|for)\b|\bfirst time (?:working out|at the gym)\b/.test(String(t).toLowerCase())) state.level = MIN_LEVEL;
 }
 const isWorkoutText = (r) => /🏋️|🧘|🔥 Warm up|-min warm-up|-min cool-down|How many minutes do you have|Even 10 minutes counts/.test(r);
 
 export function handle(prev, text, opts = {}) {
   const res = handleRaw(prev, text, opts);
+  // "is it bad that I ate a whole pizza?": logged, with a kind word first.
+  if (/^eatlog/.test(res.intent) && /^(?:is it|was it|is that|was that) (?:bad|terrible|awful|ok|okay)\b|^did i (?:ruin|mess up|blow)\b/.test(String(text ?? '').trim().toLowerCase())) {
+    res.replies = ["Not bad at all 💛 One meal doesn't undo your progress. No need to skip meals or burn it off: just eat your next meal as normal.", ...res.replies];
+  }
   const stage = walkOnly(res.state);
   if (!stage) return res;
   const t = String(text ?? '').toLowerCase();
@@ -1605,6 +1621,12 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     /^(i (have|had|ate|got|just had)|my period|period|workout \d)\b|^(我有|吃了|早饭|早餐|午饭|午餐|晚饭|晚餐)/.test(t))) {
     state.onboarding = null; delete state.styleOnly; delete state.styleThenMeals;
   }
+  // "what time is my reminder", "something with more protein", "i don't like eggs": not a cuisine. Answer that instead.
+  if (state.onboarding === 'style' && !/^\s*[\d\s,]+$/.test(t) && !parseStyles(t) && (
+    (/[?？]|^(?:what|when|how|why|where|can|could|is|are|do|does|should)\b/.test(t) && !/\b(?:eat|food|meals?|breakfast|lunch|dinner|snacks?|cook|recipes?|menu)\b|吃|饭|菜/.test(t)) ||
+    (t.split(/\s+/).length > 2 && /\b(?:i|i'?m|don'?t|something|more|less|with|protein|carbs|healthy|want|need|please|my|can|you|like|hate)\b/.test(t)))) {
+    state.onboarding = null; delete state.styleOnly; delete state.styleThenMeals;
+  }
   // The height/weight question is open, but she wrote something with no numbers ("undo", a question): answer that instead.
   // Text CALORIES brings the question back. Chinese numbers like 一米六 still count as an answer.
   if (state.onboarding === 'body' && !/\d|[一二三四五六七八九十百]|^skip\b|^(no|nope|不|算了)/.test(t)) {
@@ -1691,6 +1713,13 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       const n = req.equipment || req.focus || /\b(at home|gym|workout)\b/.test(t) ? null : req.minutes ?? (bareNumber ? Number(wordsToDigits(t).trim()) : null);
       const pm = state.pendingMove; delete state.pendingMove;
       if (n >= 1 && n <= 600) return out('move_log', logMove(state, { ...pm, minutes: n }, { now, tz, date: local.date }));
+    }
+    // "今天练了30分钟腿", "跑了20分钟": what she did, in Chinese.
+    const zh = t.match(/(练|做|跑|走|游|骑|健身)了\s*(\d{1,3})\s*分钟/);
+    if (zh && !state.pendingMove) {
+      const verb = { 跑: 'ran', 走: 'walked', 游: 'swam', 骑: 'biked' }[zh[1]] ?? 'did';
+      const m = parseMove(`${verb} ${zh[2]} min${verb === 'did' ? ' strength' : ''}${/昨天|昨晚/.test(t) ? ' yesterday' : ''}`);
+      if (m) return out('move_log', logMove(state, m, { now, tz, date: local.date }));
     }
     // "ran 20 min yesterday and 30 today": each one in the log.
     const several = !(state.active && /\b(done|finished|completed?)\b/.test(t)) ? splitMoves(t) : null;
@@ -2057,6 +2086,8 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     const focus = req.focus ?? state.pending?.focus ?? null;
     if (minutes == null) {
       if (!asksWorkout) return out('unknown', HELP);
+      // "is lifting safe", "can exercise help": a question for the coach, not a request.
+      if (!req.equipment && !req.focus && /^(?:can|could|does|do|is|are|will|would|should|why|how does|how do)\b/.test(t) && !/\b(?:give|send|make) me\b|\bworkout for me\b/.test(t)) return out('unknown', HELP);
       state.pending = { equipment, focus, ...(homeKit ? { homeKit } : {}) };
       return out('ask_minutes', 'How many minutes do you have? (10 to 90)');
     }
@@ -2095,6 +2126,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
 // Messages that mean "not now": sleep, tired, later, tomorrow. Returns null for real requests like "30 min run".
 const LATER_RE = /\b(sleep|sleepy|go(?:ing)? to (?:bed|sleep)|bed ?time|good ?night|gn|tired|exhausted|not now|later|tomorrow|tmr|tmrw|maybe tomorrow|another time|busy)\b|睡觉|睡了|要睡|晚安|累了|好累|明天|以后|不想动|没空/;
 export function laterPlan(t) {
+  if (/\b(?:i'?m|i am|we'?re) (?:going|doing|planning)\b.*\b(?:hik\w*|run\w*|race|marathon|5k|10k|ski\w*|climb\w*|swim\w*|bik\w*|trip|game|match|class)\b/.test(t)) return null; // "I'm going hiking tomorrow": the coach answers
   if (!LATER_RE.test(t) || /\d+\s*(min|minute|分钟)/.test(t) || t.split(/\s+/).length > 16) return null;
   if (/\b(remind|reminder|workout \d|morning \d|summary \d|meals?|grocery|ate|had|eat)\b/.test(t)) return null;
   const sleep = /\b(sleep|sleepy|bed|good ?night|gn)\b|睡|晚安/.test(t);

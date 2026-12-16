@@ -73,7 +73,7 @@ export function shouldUnderstand(text, state) {
   if (healthNote(t)) return false;
   if (quickAnswer(t)) return false;
   if (/^(?:pace|speed)\s+\w+[.!]*$/i.test(t.trim())) return false; // calorie pace
-  if (/\bwhat (?:did|have) i (?:eat|eaten|had)\b|\b(?:my food log|what i ate)\b|今天吃了什么|吃了啥/.test(t.toLowerCase())) return false; // "what did I eat today": her food log
+  if (/\bwhat (?:did|have) i (?:eat|eaten|had)\b|\b(?:my food log|what i ate)\b|^(?:and |so )?what about my food\??$|今天吃了什么|吃了啥/.test(t.toLowerCase())) return false; // "what did I eat today": her food log
   if (CLEARED.test(t.toLowerCase())) return false; // cleared after a birth
   if (walkOnly(state) && (EXERCISE_Q.test(t.toLowerCase()) || /\bwalk/i.test(t))) return false; // exercise questions while pregnant: a fixed answer
   if (parseCustomKcal(t) != null || /^(?:please )?(?:save|set|update|change|log|record) (?:my )?weight\b|^(?:forget|remove|clear|delete|drop) (?:about )?(?:my |the )?(?:knees?|back|lower back|shoulders?|hips?|ankles?|neck|wrists?|feet|foot|elbows?|core)(?: limits?)?[.!]*$|^(?:turn (?:off )?everything|turn it all off|stop everything)\b/i.test(t.trim())) return false; // calories, weight, a limit, all check-ins off
@@ -160,11 +160,26 @@ export async function understand({ fetchImpl, baseUrl, apiKey, model, text, just
     const lastBot = history.filter((m) => m.role === 'assistant').at(-1)?.content ?? '';
     const said = new Set(history.filter((m) => m.role === 'user').map((m) => m.content.trim().toLowerCase()));
     // A follow-up question after an answer ("why?", "what about after?", "how much should I take?"): answer it.
-    const followUp = /\?\s*$/.test(t) && /^(?:and|or|so|but|what about|how about|why|what if|is (?:that|it|this)|are (?:they|those)|how (?:long|much|many|often|do i|should i)|what should i do|should i)\b/i.test(t);
-    if (followUp && !/🏋️|🧘|🍽️|Logged|✅/.test(lastBot)) route = { chat: true };
+    const followUp = (/\?\s*$/.test(t) || t.split(/\s+/).length <= 5) && /^(?:and|or|so|but|what about|how about|why|what if|is (?:that|it|this)|are (?:they|those)|how (?:long|much|many|often|do i|should i)|what should i do|should i)\b/i.test(t);
+    if (followUp && !/🏋️|🧘|(?:Today|Tomorrow)'s meals|Logged|✅/.test(lastBot)) route = { chat: true };
     // A command she sent earlier is not repeated for a new message.
     if (route?.commands) { const fresh = route.commands.filter((c) => !said.has(c.trim().toLowerCase())); route = fresh.length ? { commands: fresh } : { chat: true }; }
   }
+  // "meals" needs food in her words, and not a question about a moment ("before a workout", "now", "to bring"): those are answered.
+  if (route?.commands) {
+    const foodWords = /\b(?:eat|food|meals?|breakfast|lunch|dinner|menu|cook|hungry)\b|吃|饭|菜/i.test(t);
+    const moment = /\b(?:before|after|now|bring|pack|snack|for weight loss|good|best|healthy|right now)\b/i.test(t);
+    const kept = route.commands.filter((c) => !/^meals?\b|^menu\b/i.test(c) || (foodWords && !moment) || /^(?:meals?|menu)$/i.test(t.trim()));
+    // A calorie target needs calories in her words ("what else burns fat" is a question).
+    const kept2 = kept.filter((c) => !/^calories$/i.test(c.trim()) || /cal|kcal|target|macro|卡|热量/i.test(t))
+      // "I had almonds" only when she said she ate it: an idea the coach gave is not her food.
+      .filter((c) => { const f = c.match(/^i (?:had|ate) (.+?)(?: for (?:breakfast|lunch|dinner|snack|dessert))?\.?$/i); return !f || /\b(?:had|ate|eaten|drank|drink|log|for (?:breakfast|lunch|dinner))\b|吃了|喝了/i.test(t) || f[1].toLowerCase().split(/[\s,]+/).some((w) => w.length > 3 && !/^(?:with|without|some|and|the|that|this|from|into|over|cup|cups|bowl|slice|slices|piece|small|large|plain)$/.test(w) && new RegExp(`\\b${w.replace(/[^a-z]/g, '')}`).test(t.toLowerCase())); })
+      // "what's the best time to work out?": a question, not a request for a workout.
+      .filter((c) => !(/^(?:next workout|\d+\s*min\b)/i.test(c) && /\?\s*$/.test(t) && /^(?:what|when|which|why|how|is|are|does|do|can|should)\b/i.test(t) && !/\d|\b(?:give|send|make) me\b|\bwhat should i do\b/i.test(t)));
+    route = kept2.length ? { commands: kept2 } : { chat: true };
+  }
+  // "I'm going hiking for 3 hours tomorrow": her own plan, not a workout request.
+  if (route?.commands && /\b(?:i'?m|i am|we'?re|gonna|going to|will|planning to)\b.*\b(?:tomorrow|tonight|this weekend|on (?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i.test(t) && !/\b(?:workout|plan|give me|send me|make me)\b/i.test(t)) route = { chat: true };
   // A goal must be in her words: "change my goal" alone picks nothing.
   if (route?.commands && !/lose|fat|weight|slim|lbs?\b|pounds?|kg|muscle|strong|tone|toned|fit\b|fitter|health|energy|abs\b|confiden|shape|lean|body|stamina|flexib|run|marathon|race|减|瘦|肌|壮|健康|力量/i.test(t)) {
     const kept = route.commands.filter((c) => !/^goal\b/i.test(c));

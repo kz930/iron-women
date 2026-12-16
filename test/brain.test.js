@@ -988,3 +988,20 @@ test('after a birth or while pregnant: no weight-loss pace or calorie target; cl
   assert.match(p('i want to lose weight').replies[0], /During pregnancy, losing weight isn't the goal/);
   assert.match(p('how many calories should i eat').replies[0], /won't set a calorie target/);
 });
+
+test('round 15: Chinese and stretching logs, reminders, the cuisine question, a kind word, questions', () => {
+  const h = chat();
+  h('skip');
+  assert.match(h('今天练了30分钟腿').replies[0], /Logged: Strength · 30 min/);
+  assert.match(h('i walked my dog for 40 min and did 10 min stretching').replies[0], /Walk · 40 min[\s\S]*Stretch · 10 min/);
+  assert.match(h('also send me meals in the morning').replies[0], /Every morning at 8:00 am/);
+  assert.match(h('only workout reminders').replies[0], /only workout reminders/);
+  assert.match(h('is it bad that i ate a whole pizza').replies[0], /doesn't undo your progress/);
+  assert.equal(h('is lifting safe').intent, 'unknown'); // the AI coach answers
+  assert.equal(h('what did i do this week').intent, 'stats');
+  const c = chat();
+  c('skip');
+  assert.equal(c('what should i eat for dinner').intent, 'onboard_style');
+  const r = c('something with more protein');
+  assert.doesNotMatch(r.replies.join('\n'), /Something With/);
+});

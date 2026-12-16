@@ -258,7 +258,14 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       st.careUntil = new Date(now().getTime() + 24 * 3600 * 1000).toISOString(); // the AI stays gentle for a day
       store.setChat(chatKey, st);
     }
-    if (out?.replies?.length && !/^safety_|^language$/.test(out.intent ?? '') && text !== '[photo]') {
+    // Fainting, chest pain, heavy bleeding, dizziness: the AI is told for a day, so "should I keep going?" gets a safe answer.
+    if (/^safety_(?:urgent|bleed|dizzy)$/.test(out?.intent ?? '')) {
+      const st = store.getChat(chatKey) ?? newState();
+      st.warnUntil = new Date(now().getTime() + 24 * 3600 * 1000).toISOString();
+      st.warnKind = { safety_urgent: 'chest pain, trouble breathing or fainting', safety_bleed: 'heavy bleeding', safety_dizzy: 'dizziness' }[out.intent];
+      store.setChat(chatKey, st);
+    }
+    if (out?.replies?.length && !/^safety_crisis$|^language$/.test(out.intent ?? '') && text !== '[photo]') {
       const state = store.getChat(chatKey) ?? newState(); // a first question saves nothing else, so start a chat to remember it
       if (!state.optedOut && !['optout', 'body_deleted'].includes(out.intent)) store.setChat(chatKey, remember(state, { text, replies: out.replies, now: now() }));
     }
@@ -330,7 +337,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       const route = u.route;
       log(`understand ${route?.chat ? 'chat' : route?.commands ? `commands=${route.commands.length}` : `none${u.error ? ` (${u.error})` : ''}`}${u.telemetry ? ` ${badgeText(u.telemetry)}` : ''}`);
       if (route?.chat) {
-        const ai = await askCoach({ fetchImpl, baseUrl: config.llmBaseUrl, apiKey: config.llmApiKey, model: config.llmModel, text, about: aboutHer(prev), history: historyMessages(prev, now()) });
+        const ai = await askCoach({ fetchImpl, baseUrl: config.llmBaseUrl, apiKey: config.llmApiKey, model: config.llmModel, text, about: aboutHer(prev, now()), history: historyMessages(prev, now()) });
         const real = realCommands(ai);
         if (real) return { intent: 'chat', replies: [real], nebius: u.telemetry ? { source: 'live', telemetry: u.telemetry } : null };
       }
@@ -403,7 +410,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       if (live) nebiusInfo = { source: live.source, telemetry: live.telemetry };
     }
     if (result.intent === 'unknown' && coach) {
-      const ai = realCommands(await askCoach({ ...llm, text: original, about: aboutHer(result.state), history: historyMessages(result.state, now()) }));
+      const ai = realCommands(await askCoach({ ...llm, text: original, about: aboutHer(result.state, now()), history: historyMessages(result.state, now()) }));
       if (ai) replies = [ai];
     }
     // Ingredients the built-in recipes don't cover well: ask the AI (Nebius) for a custom recipe.
@@ -444,6 +451,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     for (const key of store.chatKeys()) {
       const st = store.getChat(key);
       if (st?.careUntil && Date.parse(st.careUntil) <= now().getTime()) { delete st.careUntil; store.setChat(key, st); }
+      if (st?.warnUntil && Date.parse(st.warnUntil) <= now().getTime()) { delete st.warnUntil; delete st.warnKind; store.setChat(key, st); }
       if (!st?.recent) continue;
       const kept = recentTurns(st, now());
       if (kept.length === st.recent.length) continue;

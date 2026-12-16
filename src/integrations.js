@@ -58,14 +58,15 @@ export async function askCoach({ fetchImpl, baseUrl, apiKey, model, text, about 
 // Safety facts she told the coach, in plain words, for the chat model.
 const ABOUT = { pregnancy: 'she is pregnant', postpartum: 'she recently had a baby', knees: 'bad knees', back: 'a bad back', wrists: 'bad wrists',
   shoulders: 'bad shoulders', neck: 'a sore neck', hips: 'bad hips', ankles: 'bad ankles' };
-export function aboutHer(state) {
+export function aboutHer(state, now = new Date()) {
   const facts = (state?.moves?.avoid ?? []).map((k) => (k === 'postpartum' && !state.moves.cleared ? 'she recently had a baby and her doctor has not cleared her yet' : ABOUT[k])).filter(Boolean);
-  if (state?.careUntil && Date.parse(state.careUntil) > Date.now()) facts.unshift('earlier today she said she was in deep emotional pain and got crisis line numbers (988, or text HOME to 741741), so be warm and gentle, ask how she is doing, remind her those lines are there any time, and do not push workouts, food or goals');
+  if (state?.warnUntil && Date.parse(state.warnUntil) > now.getTime()) facts.unshift(`earlier today she reported ${state.warnKind ?? 'a warning sign'}, so tell her not to work out until a doctor has checked her, and to call 911 if it comes back or gets worse`);
+  if (state?.careUntil && Date.parse(state.careUntil) > now.getTime()) facts.unshift('earlier today she said she was in deep emotional pain and got crisis line numbers (988, or text HOME to 741741), so be warm and gentle, ask how she is doing, remind her those lines are there any time, and do not push workouts, food or goals');
   return facts.length ? facts.join(', ') : null;
 }
 
 // The coach is an AI: drop any sentence where the model claims a human past, clients, or being a person.
-const MADE_UP = /\b(?:i(?:'ve| have)? (?:worked|coached|trained|helped|seen) (?:with )?(?:so many |many |lots of |countless |hundreds of )?(?:women|clients|people|ladies)|my (?:clients|students|years of)|(?:i'?m|i am) (?:a )?(?:real )?(?:person|human)|no bots?)\b/i;
+const MADE_UP = /\b(?:i(?:'ve| have)? (?:worked|coached|trained|helped|seen) (?:with )?(?:so many |many |lots of |countless |hundreds of )?(?:women|clients|people|ladies)|my (?:clients|students|years of)|(?:i'?m|i am) (?:a )?(?:real )?(?:person|human)|no bots?|i (?:show up|work out|train|lift|run|get tired|struggle) (?:when|even|too)\b|i(?:'ve| have) been there)\b/i;
 export function honest(text) {
   if (!text) return text;
   const kept = text.split(/(?<=[.!?])\s+/).filter((s) => !MADE_UP.test(s.replace(/[’‘]/g, "'")));
@@ -116,7 +117,7 @@ async function chat({ fetchImpl, baseUrl, apiKey, model, system, text, maxTokens
     if (!res.ok) return null;
     const json = await res.json();
     const content = json.choices?.[0]?.message?.content ?? '';
-    const out = (raw ? content : content.replace(/\*\*?|#+ /g, '').replace(/\s*—\s*/g, ', ')).trim();
+    const out = (raw ? content : content.replace(/\*\*?|#+ /g, '').replace(/\s*—+\s*|\s+–\s+|(?<=[^\d\s])–(?=[^\d\s])/g, ', ').replace(/,\s*,/g, ',').replace(/([，。！？]),\s*/g, '$1')).trim();
     return out ? out.slice(0, 1200) : null;
   } catch {
     return null;
