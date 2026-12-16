@@ -10,7 +10,7 @@ import {
   mealPlan, mealAlternatives, mealReroll, formatMealPlan, recipeById, groceryList, groceryData, plansForDays, MEALS, parseStyles, describeStyles, parseOtherStyle, labelOf, suggestRecipes } from './food.js';
 import { parseEatOut, describeItem } from './eatout.js';
 import { builtInIdeas, splitHaveLacking, formatIdeas, formatPick } from './fridge.js';
-import { parseMove, estimateKcal, recordWorkout, movedToday } from './moves.js';
+import { parseMove, splitMoves, estimateKcal, recordWorkout, movedToday } from './moves.js';
 import { parsePeriodStart, parseCycleLength, cyclePhase, cycleReport, phaseLine, CYCLE_NOTE, CYCLE_HOW, DEFAULT_LEN, parsePeriodEnd, daysBetween } from './cycle.js';
 import { fullBodyStats, parseBody, computeTargets, formatTargets, describeMissing, parsePace, parseCustomKcal, PACES, KCAL_MIN, KCAL_MAX } from './body.js';
 import {
@@ -1171,8 +1171,32 @@ export function handle(prev, text, opts = {}) {
   const t = String(text ?? '').toLowerCase();
   // "my doctor cleared me" after a birth: workouts can start, gently.
   if (stage === 'postpartum' && CLEARED.test(t)) {
+    const GENTLE = "Great news 🎉 I'll start you gentle: no jumping, crunches or planks at first. Stop if you feel pain, heaviness or leaking.";
+    // "cleared by my doctor, 20 min at home": the workout comes right away.
+    const cleared = structuredClone(prev ?? res.state);
+    cleared.moves = { ...(cleared.moves ?? {}), cleared: true };
+    if (!cleared.levelTuned) cleared.level = MIN_LEVEL; // the gentlest start
+    const asked = /\b\d+\s*(?:min|mins|minutes?|hours?)\b|\b(?:at home|the gym|workout)\b/.test(t.replace(CLEARED, ' ')) ? handleRaw(cleared, t.replace(CLEARED, ' ').replace(/^[\s,.!;]+|[\s,.!;]+$/g, '').replace(/^(?:and|so)\s+/, ''), opts) : null;
+    if (asked && /^plan/.test(asked.intent)) return { state: asked.state, intent: asked.intent, replies: [GENTLE, ...asked.replies] };
     res.state.moves.cleared = true;
-    return { state: res.state, intent: 'moves', replies: ["Great news 🎉 I'll start you gentle: no jumping, crunches or planks at first. Stop if you feel pain, heaviness or leaking.\nText your time and place, like \"15 min at home\"."] };
+    if (!res.state.levelTuned) res.state.level = MIN_LEVEL;
+    return { state: res.state, intent: 'moves', replies: [`${GENTLE}\nText your time and place, like "15 min at home".`] };
+  }
+  // Pregnant, or not cleared after a birth: no calorie target (her needs change; her doctor guides them).
+  if (!prev?.onboarding && /^(?:onboard_body|body_target|body_saved|custom_kcal)/.test(res.intent)) {
+    if (res.state.profile?.targets) delete res.state.profile.targets;
+    if (res.state.onboarding === 'body') delete res.state.onboarding;
+    const why = stage === 'pregnancy'
+      ? 'During pregnancy, your calorie needs change week to week, so I won\'t set a calorie target. Your doctor or midwife can tell you what\'s right for you.'
+      : 'After a birth, your body needs enough food to heal (even more if you\'re breastfeeding), so I won\'t set a calorie target until your doctor clears you.';
+    return { ...res, intent: 'walk_only', replies: [`${why}\nI can still log what you eat: text it like "I had eggs for breakfast" 💕`] };
+  }
+  // Pregnant, or not cleared after a birth: a goal, but no weight-loss pace or calorie cut.
+  if (res.intent === 'goal_set' && /lose fat|safe pace|CALORIES/.test(res.replies.join('\n'))) {
+    const why = stage === 'pregnancy'
+      ? "During pregnancy, losing weight isn't the goal, so I won't set a pace or a calorie cut. Your doctor or midwife will guide healthy weight gain."
+      : "Right after a birth, your body needs time and enough food to heal (even more if you're breastfeeding), so I won't set a pace or a calorie cut until your doctor clears you.";
+    return { ...res, replies: [`Got it 💕 I saved your goal for later.\n${why}\nFor now: gentle walks, and text what you eat for a simple food log.`] };
   }
   if (/\bwalk/.test(t) && /\b(?:safe|ok|okay|fine|can i|should i|good|how (?:much|long|far))\b/.test(t)) return { state: res.state, intent: 'walk_only', replies: [`Walking is usually one of the best things you can do right now, if your ${stage === 'pregnancy' ? 'doctor or midwife' : 'doctor'} says it's OK 🚶‍♀️ Go at a pace where you can still talk, drink water, and wear good shoes. Text "walked 20 min" after to log it.\n${stage === 'pregnancy' ? WARN_PREG : WARN_BABY}`] };
   if (EXERCISE_Q.test(t) && !/\bwalk/.test(t)) return { state: res.state, intent: 'walk_only', replies: [`That's a great question for your ${stage === 'pregnancy' ? 'doctor or midwife' : 'doctor'} 💕 They know your health, so they can tell you what's safe for you right now.\nWalking is usually a great choice if they say it's OK. ${stage === 'pregnancy' ? WARN_PREG : WARN_BABY}`] };
@@ -1668,6 +1692,9 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
       const pm = state.pendingMove; delete state.pendingMove;
       if (n >= 1 && n <= 600) return out('move_log', logMove(state, { ...pm, minutes: n }, { now, tz, date: local.date }));
     }
+    // "ran 20 min yesterday and 30 today": each one in the log.
+    const several = !(state.active && /\b(done|finished|completed?)\b/.test(t)) ? splitMoves(t) : null;
+    if (several) return out('move_log', several.map((m) => logMove(state, m, { now, tz, date: local.date }).split('\n')[0]).join('\n') + `\n🔥 Streak: ${state.streak} day${state.streak === 1 ? '' : 's'} · Workouts: ${state.total}\nText DASHBOARD to see your week.`);
     // "ran 30 min", "did yoga for 45 minutes, 200 cal": a workout she did on her own.
     const move = parseMove(t);
     if (move && move.minutes == null && !(state.active && /\b(done|finished|completed?)\b/.test(t))) {

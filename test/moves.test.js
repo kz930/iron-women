@@ -115,3 +115,15 @@ test('a sample workout during setup, then setup carries on where it was', () => 
   assert.match(done.replies[0], /How much training experience/);
   assert.equal(say('2').intent, 'onboard_days');
 });
+
+test('several activities in one message are each logged; "250 cal" stays with its run', async () => {
+  const { splitMoves } = await import('../src/moves.js');
+  assert.deepEqual(splitMoves('ran 20 min yesterday and 30 today').map((m) => [m.type, m.minutes, m.when ?? null]), [['Run', 20, 'yesterday'], ['Run', 30, null]]);
+  assert.deepEqual(splitMoves('swam 30 min and biked 45 min').map((m) => m.type), ['Swim', 'Cycling']);
+  assert.ok(splitMoves('ran 5k and 2 miles yesterday').every((m) => m.when === 'yesterday'));
+  assert.equal(splitMoves('ran 25 min, 250 cal'), null);
+  assert.equal(splitMoves('ran 3 miles and had a smoothie'), null);
+  const r = handle(handle(null, 'skip').state, 'ran 20 min yesterday and 30 today');
+  assert.match(r.replies[0], /Logged for yesterday: Run · 20 min[\s\S]*Logged: Run · 30 min/);
+  assert.equal(r.state.total, 2);
+});

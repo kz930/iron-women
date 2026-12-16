@@ -64,6 +64,32 @@ export function parseReps(t) {
   return { type: 'Strength', met, minutes, kcal: null, steps: null, reps: found.map((f) => `${f.reps} ${f.name}`).join(' + ') };
 }
 
+// "ran 20 min yesterday and 30 today", "walked 2 miles, then ran 1 mile": 2 or 3 logs from one message.
+// A part with only a number ("30 today") takes the activity and unit from the part before it. null: not that.
+export function splitMoves(t) {
+  const parts = String(t).split(/\s*,\s*(?:and\s+|then\s+)?|\s+and\s+(?:then\s+)?|\s+then\s+/).map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 2 || parts.length > 3) return null;
+  const moves = [];
+  let prev = null;
+  for (const p of parts) {
+    if (!/\d/.test(p)) return null;
+    if (/\b(?:k?cals?|calories|kcal|steps?|bpm|reps?|sets?|times|x)\b|\d\s*x\b/.test(p) && !/\b(?:min\w*|hours?|hrs?|miles?|km)\b/.test(p)) return null; // "ran 25 min, 250 cal": one run
+    let q = p;
+    if (prev && !parseMove(q)) {
+      const unit = prev.match(/\d+(?:\.\d+)?\s*(min\w*|hours?|hrs?|miles?|mi|km|k)\b/)?.[1];
+      if (unit) q = q.replace(/(\d+(?:\.\d+)?)(?!\s*(?:min|hour|hr|mile|mi\b|km|k\b|\d))/, `$1 ${unit}`);
+      if (!parseMove(q)) q = `${prev.split(/\s+/)[0]} ${q}`;
+    }
+    const m = parseMove(q);
+    if (!m || m.minutes == null || m.reps) return null;
+    moves.push(m);
+    prev = q;
+  }
+  // "ran 5k and 2 miles yesterday": both were yesterday, unless she says today.
+  if (moves.at(-1).when === 'yesterday' && !/\btoday\b|今天/.test(t)) for (const m of moves) m.when = 'yesterday';
+  return moves;
+}
+
 export function parseMove(t) {
   const reps = parseReps(t);
   if (reps && !/\b(min|mins|minutes?|hours?|hrs?)\b/.test(t)) return reps;

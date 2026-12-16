@@ -972,3 +972,19 @@ test('pregnant: exercise questions go to her doctor or midwife', async () => {
   const c = chat(); c('i had a c-section 2 months ago');
   assert.equal(c("my doctor said i'm good to go").state.moves.cleared, true);
 });
+
+test('after a birth or while pregnant: no weight-loss pace or calorie target; cleared plus a workout sends it', () => {
+  const h = chat();
+  h('i just gave birth 3 weeks ago');
+  assert.match(h('i want to lose 10 lbs').replies[0], /won't set a pace or a calorie cut/);
+  assert.match(h('calories').replies[0], /won't set a calorie target/);
+  const r = h('cleared by my doctor, 20 min at home');
+  assert.match(r.intent, /^plan/);
+  assert.match(r.replies[0], /start you gentle/);
+  assert.equal(r.state.level, 1);
+  assert.match(h('calories').intent, /onboard_body|body_target/); // cleared: targets are fine now
+  const p = chat();
+  p("i'm pregnant");
+  assert.match(p('i want to lose weight').replies[0], /During pregnancy, losing weight isn't the goal/);
+  assert.match(p('how many calories should i eat').replies[0], /won't set a calorie target/);
+});
