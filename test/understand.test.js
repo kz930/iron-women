@@ -316,3 +316,7 @@ test('strengthening requests skip the model, so they are never turned into a goa
 test('healed, pregnancy and soreness skip the model', () => {
   for (const t of ['my knees are fine now', 'I am pregnant', 'I just had a baby', 'I am so sore from yesterday']) assert.equal(shouldUnderstand(t, null), false, t);
 });
+
+test('short Chinese joint pain goes to the rules', () => {
+  for (const t of ['膝盖酸痛', '腰疼', '我肩膀不舒服']) assert.equal(shouldUnderstand(t, null), false, t);
+});

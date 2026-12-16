@@ -1511,7 +1511,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
   }
 
   // "so sore from yesterday": normal after a workout. Suggest moving gently, not a hard session.
-  if (SORE.test(t) && req.minutes == null && !req.equipment && !/stretch|yoga|拉伸|伸展|瑜伽/.test(t) && !/\b(done|finished|did it|completed?)\b/.test(t)) {
+  if (SORE.test(t) && !parseMovePrefs(t) && req.minutes == null && !req.equipment && !/stretch|yoga|拉伸|伸展|瑜伽/.test(t) && !/\b(done|finished|did it|completed?)\b/.test(t)) {
     return out('sore', 'Sore muscles are normal 1 to 2 days after a workout 💪 Today, move gently: text STRETCH for a 15-min stretch, or take an easy walk.\nIf it is a sharp pain, a joint, or it lasts more than a few days, rest and check with a doctor.');
   }
 

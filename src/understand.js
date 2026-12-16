@@ -59,6 +59,7 @@ export function shouldUnderstand(text, state) {
   if (RULES_KNOW.test(t)) return false;
   const mp = parseMovePrefs(t);
   if (mp?.strengthen?.length || mp?.more?.length || mp?.healed?.length || mp?.avoid?.some((k) => k === 'pregnancy' || k === 'postpartum')) return false;
+  if (CJK.test(t) && t.length <= 12 && mp?.avoid?.length) return false; // "膝盖酸痛", "腰疼": the rules know these
   if (SORE.test(t.toLowerCase()) && !mp && !/stretch|yoga|拉伸|伸展|瑜伽|\d/i.test(t)) return false; // "so sore from yesterday": the rules suggest a stretch // "strengthen my core", "想加强膝盖": the rules know these exactly
   if (CJK.test(t)) return true;
   return t.split(/\s+/).length >= 4;
