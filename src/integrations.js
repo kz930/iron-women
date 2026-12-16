@@ -50,9 +50,9 @@ const RECIPE_SYSTEM =
   'If they listed nothing edible, ask what food they have. Never mention calories, dieting or weight. ' +
   'Always cook meat, fish and eggs through.';
 
-export async function askCoach({ fetchImpl, baseUrl, apiKey, model, text, about = null }) {
+export async function askCoach({ fetchImpl, baseUrl, apiKey, model, text, about = null, history = [] }) {
   const system = about ? `${SYSTEM}\nWhat she told you before, which your answer must respect: ${about}.` : SYSTEM;
-  return honest(await chat({ fetchImpl, baseUrl, apiKey, model, system, text, maxTokens: 200 }));
+  return honest(await chat({ fetchImpl, baseUrl, apiKey, model, system, text, maxTokens: 200, history }));
 }
 
 // Safety facts she told the coach, in plain words, for the chat model.
@@ -60,6 +60,7 @@ const ABOUT = { pregnancy: 'she is pregnant', postpartum: 'she recently had a ba
   shoulders: 'bad shoulders', neck: 'a sore neck', hips: 'bad hips', ankles: 'bad ankles' };
 export function aboutHer(state) {
   const facts = (state?.moves?.avoid ?? []).map((k) => (k === 'postpartum' && !state.moves.cleared ? 'she recently had a baby and her doctor has not cleared her yet' : ABOUT[k])).filter(Boolean);
+  if (state?.careUntil && Date.parse(state.careUntil) > Date.now()) facts.unshift('earlier today she said she was in deep emotional pain and got crisis line numbers (988, or text HOME to 741741), so be warm and gentle, ask how she is doing, remind her those lines are there any time, and do not push workouts, food or goals');
   return facts.length ? facts.join(', ') : null;
 }
 
@@ -98,7 +99,7 @@ export async function askEstimate({ fetchImpl, baseUrl, apiKey, model, text }) {
   }
 }
 
-async function chat({ fetchImpl, baseUrl, apiKey, model, system, text, maxTokens, raw = false }) {
+async function chat({ fetchImpl, baseUrl, apiKey, model, system, text, maxTokens, raw = false, history = [] }) {
   if (!apiKey || !baseUrl || !model) return null;
   try {
     const res = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
@@ -108,7 +109,7 @@ async function chat({ fetchImpl, baseUrl, apiKey, model, system, text, maxTokens
         model,
         max_tokens: maxTokens,
         temperature: 0.5,
-        messages: [{ role: 'system', content: system }, { role: 'user', content: text }],
+        messages: [{ role: 'system', content: system }, ...history, { role: 'user', content: text }],
       }),
       signal: AbortSignal.timeout(8000),
     });

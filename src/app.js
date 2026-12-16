@@ -4,7 +4,7 @@ import { movePrefItems } from './movePrefs.js';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { realCommands } from './realCommands.js';
-import { handle, newState, GOALS, FOCUS_LABEL, EQUIPMENT_LABEL, morningMessage, summaryMessage, workoutReminderMessage, buildWorkout } from './brain.js';
+import { handle, newState, noteBeginner, remember, historyMessages, recentTurns, GOALS, FOCUS_LABEL, EQUIPMENT_LABEL, morningMessage, summaryMessage, workoutReminderMessage, buildWorkout } from './brain.js';
 import { infoFor, demoUrl } from './exercises.js';
 import { EXERCISES_ZH, FOCUS_ZH, EQUIPMENT_ZH, GOAL_ZH } from './exercises-zh.js';
 import { GOAL_FOOD_TIP_ZH } from './recipes-zh.js';
@@ -248,7 +248,24 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
 
   // Everyday sentences ("it's dessert, not a meal", "我要睡了 明天跑步"): the model on Nebius picks the bot's
   // command(s), then the tested rules carry them out. Short exact commands and setup answers go straight to the rules.
-  async function reply(chatKey, text, { keepLang = false } = {}) {
+  // Every reply: then a short memory of this exchange for the AI (not crisis or warning-sign messages, not photos).
+  async function reply(chatKey, text, opts = {}) {
+    const out = await replyOnce(chatKey, text, opts);
+    // After a crisis message, the AI keeps no memory of the chat before it.
+    if (out?.intent === 'safety_crisis') {
+      const st = store.getChat(chatKey) ?? newState();
+      delete st.recent;
+      st.careUntil = new Date(now().getTime() + 24 * 3600 * 1000).toISOString(); // the AI stays gentle for a day
+      store.setChat(chatKey, st);
+    }
+    if (out?.replies?.length && !/^safety_|^language$/.test(out.intent ?? '') && text !== '[photo]') {
+      const state = store.getChat(chatKey);
+      if (state && !state.optedOut && !['optout', 'body_deleted'].includes(out.intent)) store.setChat(chatKey, remember(state, { text, replies: out.replies, now: now() }));
+    }
+    return out;
+  }
+
+  async function replyOnce(chatKey, text, { keepLang = false } = {}) {
     // "中文" / "English": she sets the reply language. Nothing else changes it after her first message.
     const wanted = keepLang ? null : langCommand(text);
     if (wanted) {
@@ -309,16 +326,17 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
   async function route(chatKey, text, prev) {
     {
       const today = localTime(now(), prev?.reminders?.tz ?? config.tz).date;
-      const u = await understand({ fetchImpl, baseUrl: config.llmBaseUrl, apiKey: config.llmApiKey, model: config.llmModel, text, justLogged: prev?.lastLog?.date === today });
+      const u = await understand({ fetchImpl, baseUrl: config.llmBaseUrl, apiKey: config.llmApiKey, model: config.llmModel, text, justLogged: prev?.lastLog?.date === today, history: historyMessages(prev, now()) });
       const route = u.route;
       log(`understand ${route?.chat ? 'chat' : route?.commands ? `commands=${route.commands.length}` : `none${u.error ? ` (${u.error})` : ''}`}${u.telemetry ? ` ${badgeText(u.telemetry)}` : ''}`);
       if (route?.chat) {
-        const ai = await askCoach({ fetchImpl, baseUrl: config.llmBaseUrl, apiKey: config.llmApiKey, model: config.llmModel, text, about: aboutHer(prev) });
+        const ai = await askCoach({ fetchImpl, baseUrl: config.llmBaseUrl, apiKey: config.llmApiKey, model: config.llmModel, text, about: aboutHer(prev), history: historyMessages(prev, now()) });
         const real = realCommands(ai);
         if (real) return { intent: 'chat', replies: [real], nebius: u.telemetry ? { source: 'live', telemetry: u.telemetry } : null };
       }
       if (route?.commands) {
         const before = store.getChat(chatKey);
+        if (before) { noteBeginner(before, text); store.setChat(chatKey, before); }
         const results = [];
         for (const cmd of route.commands) {
           // Food she described: the model estimates every item (the built-in list may know only some of them).
@@ -332,6 +350,8 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
             store.setChat(chatKey, state);
           } else results.push(await runRules(chatKey, cmd, text, { coach: false }));
         }
+        // "Nothing to log yet" next to another answer: a "done" the model added, not hers.
+        if (results.length > 1 && !/\b(?:done|finished|did it)\b/i.test(text)) for (let i = results.length - 1; i >= 0; i--) if (results[i].intent === 'log_without_workout') results.splice(i, 1);
         if (results.every((r) => r.intent !== 'unknown')) {
           return { intent: results.map((r) => r.intent).join('+'), replies: results.flatMap((r) => r.replies), nebius: results.find((r) => r.nebius)?.nebius ?? (u.telemetry ? { source: 'live', telemetry: u.telemetry } : null) };
         }
@@ -383,7 +403,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       if (live) nebiusInfo = { source: live.source, telemetry: live.telemetry };
     }
     if (result.intent === 'unknown' && coach) {
-      const ai = realCommands(await askCoach({ ...llm, text: original, about: aboutHer(result.state) }));
+      const ai = realCommands(await askCoach({ ...llm, text: original, about: aboutHer(result.state), history: historyMessages(result.state, now()) }));
       if (ai) replies = [ai];
     }
     // Ingredients the built-in recipes don't cover well: ask the AI (Nebius) for a custom recipe.
@@ -420,6 +440,16 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
   // A message is sent at most once a day, within 2 hours of its time (so a restart doesn't send stale ones).
   async function runSchedule() {
     const sent = [];
+    // Recent messages older than 24 hours: deleted, even if she never texts again.
+    for (const key of store.chatKeys()) {
+      const st = store.getChat(key);
+      if (st?.careUntil && Date.parse(st.careUntil) <= now().getTime()) { delete st.careUntil; store.setChat(key, st); }
+      if (!st?.recent) continue;
+      const kept = recentTurns(st, now());
+      if (kept.length === st.recent.length) continue;
+      if (kept.length) st.recent = kept; else delete st.recent;
+      store.setChat(key, st);
+    }
     for (const key of store.chatKeys()) {
       if (!key.startsWith('linq:')) continue;
       const state = store.getChat(key);

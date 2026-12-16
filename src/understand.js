@@ -54,7 +54,8 @@ OTHER
 
 Rules: never invent foods, numbers or times she did not say. Copy her numbers exactly (20 stays 20). Use dates as she said them. If she says "tomorrow at 7" for a workout, use "workout 7am". Use a reminder command only when she asks to be reminded or gives a time. A question like "what should I do tomorrow?" or "明天做什么运动" is "next workout", never a reminder. A question about eating ("明天吃什么", "what should I eat") is "meals", never a workout. "stop reminding me" is "reminders off". "skipping today" is "skip". "how am I doing" is "stats". A food or drink name alone ("boba", "a banana") is food she had.
 For thanks, hello or small talk, reply {"chat":true}.
-If a message mixes a command and a question, give the command. If unsure, reply {"chat":true}.`;
+If a message mixes a command and a question, give the command. If unsure, reply {"chat":true}.
+Earlier messages, when shown, are context only. If her new message changes something she just asked for (like "make it 7" right after a 6 pm workout reminder), give the full new command, like "workout 7pm".`;
 
 const CJK = /[㐀-鿿]/;
 
@@ -72,6 +73,7 @@ export function shouldUnderstand(text, state) {
   if (healthNote(t)) return false;
   if (quickAnswer(t)) return false;
   if (/^(?:pace|speed)\s+\w+[.!]*$/i.test(t.trim())) return false; // calorie pace
+  if (/\bwhat (?:did|have) i (?:eat|eaten|had)\b|\b(?:my food log|what i ate)\b|今天吃了什么|吃了啥/.test(t.toLowerCase())) return false; // "what did I eat today": her food log
   if (CLEARED.test(t.toLowerCase())) return false; // cleared after a birth
   if (walkOnly(state) && (EXERCISE_Q.test(t.toLowerCase()) || /\bwalk/i.test(t))) return false; // exercise questions while pregnant: a fixed answer
   if (parseCustomKcal(t) != null || /^(?:please )?(?:save|set|update|change|log|record) (?:my )?weight\b|^(?:forget|remove|clear|delete|drop) (?:about )?(?:my |the )?(?:knees?|back|lower back|shoulders?|hips?|ankles?|neck|wrists?|feet|foot|elbows?|core)(?: limits?)?[.!]*$|^(?:turn (?:off )?everything|turn it all off|stop everything)\b/i.test(t.trim())) return false; // calories, weight, a limit, all check-ins off
@@ -143,14 +145,35 @@ export function parseRoute(raw) {
   }
 }
 
-export async function understand({ fetchImpl, baseUrl, apiKey, model, text, justLogged = false }) {
+export async function understand({ fetchImpl, baseUrl, apiKey, model, text, justLogged = false, history = [] }) {
   const note = justLogged ? '\n(She logged food a moment ago.)' : '';
+  // Earlier messages help with "what about tomorrow?" or "make that 30". Only her new message is routed.
+  const before = history.length ? `Earlier in this chat, for context only (do not repeat these commands):\n${history.map((m) => `${m.role === 'user' ? 'She' : 'Coach'}: ${m.content.slice(0, 200).replace(/\n/g, ' ')}`).join('\n')}\n\nHer new message: ` : '';
   const res = await nebiusChat({
     fetchImpl, baseUrl, apiKey, model, maxTokens: 120, temperature: 0, timeoutMs: 6000,
-    messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: String(text).slice(0, 500) + note }],
+    messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: before + String(text).slice(0, 500) + note }],
   });
   if (!res.ok) return { route: null, telemetry: res.telemetry, error: res.error };
-  return { route: keepHerBody(keepHerLimits(keepHerNumbers(parseRoute(res.text), text), text), text), telemetry: res.telemetry };
+  let route = parseRoute(res.text);
+  const t = String(text).trim();
+  if (history.length) {
+    const lastBot = history.filter((m) => m.role === 'assistant').at(-1)?.content ?? '';
+    const said = new Set(history.filter((m) => m.role === 'user').map((m) => m.content.trim().toLowerCase()));
+    // A follow-up question after an answer ("why?", "what about after?", "how much should I take?"): answer it.
+    const followUp = /\?\s*$/.test(t) && /^(?:and|or|so|but|what about|how about|why|what if|is (?:that|it|this)|are (?:they|those)|how (?:long|much|many|often|do i|should i)|what should i do|should i)\b/i.test(t);
+    if (followUp && !/🏋️|🧘|🍽️|Logged|✅/.test(lastBot)) route = { chat: true };
+    // A command she sent earlier is not repeated for a new message.
+    if (route?.commands) { const fresh = route.commands.filter((c) => !said.has(c.trim().toLowerCase())); route = fresh.length ? { commands: fresh } : { chat: true }; }
+  }
+  // A goal must be in her words: "change my goal" alone picks nothing.
+  if (route?.commands && !/lose|fat|weight|slim|lbs?\b|pounds?|kg|muscle|strong|tone|toned|fit\b|fitter|health|energy|abs\b|confiden|shape|lean|body|stamina|flexib|run|marathon|race|减|瘦|肌|壮|健康|力量/i.test(t)) {
+    const kept = route.commands.filter((c) => !/^goal\b/i.test(c));
+    route = kept.length ? { commands: kept } : null;
+  }
+  // "make it 7" right after a "6pm" reminder: 7 is a time she said.
+  const lastHer = history.filter((m) => m.role === 'user').at(-1)?.content ?? '';
+  const timeText = /^(?:actually,?\s*)?(?:make|change|move|switch) it(?: to)? \d{1,2}(?::\d\d)?\s*(?:am|pm)?[.!]?$/i.test(t) && /\b\d{1,2}(?::\d\d)?\s*(?:am|pm)\b/i.test(lastHer) ? t.replace(/(\d{1,2}(?::\d\d)?)/, 'at $1') : t;
+  return { route: keepHerBody(keepHerLimits(keepHerNumbers(route, timeText), text), text), telemetry: res.telemetry };
 }
 
 // A minute count or amount the model wrote must be one she wrote. Times like "7am" may come from words ("早上7点").

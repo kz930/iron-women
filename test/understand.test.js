@@ -26,7 +26,7 @@ function appWith(routeFor) {
   const fetchImpl = async (url, opts) => {
     const body = JSON.parse(opts.body);
     const sys = body.messages[0].content;
-    const content = /route text messages/.test(sys) ? routeFor(body.messages[1].content) : 'Coach answer.';
+    const content = /route text messages/.test(sys) ? routeFor(body.messages.at(-1).content.split('Her new message: ').pop()) : 'Coach answer.';
     return { ok: true, json: async () => ({ choices: [{ message: { content } }], model: body.model }) };
   };
   return createApp({ config, store: new Store(null), fetchImpl, now: () => new Date('2026-12-13T05:00:00Z') });
@@ -374,4 +374,57 @@ test('"workout 7am" is offered only as a reminder', async () => {
   const { realCommands } = await import('../src/realCommands.js');
   assert.equal(realCommands('Try 12 hours overnight. Want a simple plan? Text "workout 7am" and I\'ll send a plan.'), 'Try 12 hours overnight.');
   assert.equal(realCommands('Rest tonight. Text "workout 7am" for a daily reminder.'), 'Rest tonight. Text "workout 7am" for a daily reminder.');
+});
+
+test('memory: the AI sees her last 3 messages; old ones, STOP, DELETE MY DATA and a crisis clear it', async () => {
+  let t0 = new Date('2026-12-13T05:00:00Z');
+  const seen = [];
+  const config = { ...configFromEnv({ NEBIUS_API_KEY: 'k', NEBIUS_MODEL_ID: 'm' }), personHashSecret: 'x' };
+  const fetchImpl = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    const route = /route text messages/.test(body.messages[0].content);
+    if (!route) seen.push(body.messages);
+    return { ok: true, json: async () => ({ choices: [{ message: { content: route ? '{"chat":true}' : 'Coach answer.' } }], model: body.model }) };
+  };
+  const store = new Store(null);
+  const app = createApp({ config, store, fetchImpl, now: () => t0 });
+  const say = (text) => app.brain({ text, session: 'm1' });
+  await say('skip');
+  for (const q of ['why do my legs shake when i squat?', 'is that normal for beginners?', 'what about my arms?', 'and does that get better?']) await say(q);
+  const last = seen.at(-1);
+  assert.deepEqual(last.filter((m) => m.role === 'user').map((m) => m.content), ['why do my legs shake when i squat?', 'is that normal for beginners?', 'what about my arms?', 'and does that get better?']);
+  assert.equal(last.filter((m) => m.role === 'assistant').length, 3);
+  await say('thanks');
+  assert.ok(!seen.at(-1).some((m) => m.content === 'why do my legs shake when i squat?')); // only the last 3
+  // Older than 24 hours: gone, even without a new message.
+  t0 = new Date('2026-12-14T06:00:00Z');
+  await app.runSchedule();
+  assert.equal(store.getChat('web:m1').recent, undefined);
+  const n = seen.length;
+  await say('is that normal for beginners?');
+  assert.equal(seen.length, n + 1);
+  assert.equal(seen.at(-1).length, 2);
+  // DELETE MY DATA and STOP clear it; a crisis is never kept and clears what came before.
+  await say('delete my data');
+  assert.equal(store.getChat('web:m1').recent, undefined);
+  await say('what helps sore arms?');
+  await say("i don't want to be alive anymore");
+  assert.equal(store.getChat('web:m1').recent, undefined);
+  await say('what helps sore arms?');
+  await say('stop');
+  assert.equal(store.getChat('web:m1').recent, undefined);
+});
+
+test('memory: follow-ups are answered, earlier commands never repeat, the chat never claims a change', async () => {
+  const { realCommands } = await import('../src/realCommands.js');
+  assert.ok(!realCommands('Updated! I’ll remind you at 7:00 pm every day.'));
+  assert.match(realCommands('Tea is great before a workout. Updated research agrees.') ?? '', /Tea is great/);
+  const { EXERCISE_Q } = await import('../src/brain.js');
+  for (const q of ['what about swimming?', 'is yoga ok?', 'can i still run', 'is it safe to do squats']) assert.ok(EXERCISE_Q.test(q), q);
+  assert.ok(!EXERCISE_Q.test('what should i eat'));
+  // The model repeats "skip" from earlier: refused, so she gets an answer.
+  const app = appWith(() => '{"commands":["skip"]}');
+  await app.brain({ text: 'skip', session: 'f1' });
+  const r = await app.brain({ text: 'my knees hurt a bit after running, what should i do about it?', session: 'f1' });
+  assert.notEqual(r.body.intent, 'skip');
 });

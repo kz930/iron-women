@@ -18,7 +18,9 @@ export function realCommands(text) {
   if (!text) return text;
   const parts = text.split(/(?<=[.!?])\s+|\n/);
   const fake = (s) => /\b(?:remind\w*|nudge)\b/i.test(s) && /\b(?:water|hydrat\w*|drink|sleep|bed|medic\w*|pills?|meals?)\b|💧/i.test(s) && !/\bcan'?t\b|\bcannot\b/i.test(s);
+  const claims = (s) => /^\W*(?:updated|done|all set|changed)\b|\b(?:i'?ve|i have|i) (?:updated|changed|set|saved|moved|switched|scheduled)\b|\bi'?ll (?:now )?(?:remind|text|send) you\b.*\b(?:at|every)\b|\b(?:is|are) (?:now )?(?:set|updated|saved)\b/i.test(s.replace(/[’‘]/g, "'"));
   const keep = parts.map((s, i) => {
+    if (claims(s)) return false; // the chat can't change settings: only commands do
     // A reminder it can't send ("Want a hydration reminder? Text ..."), and the "Text ..." right after it.
     if (fake(s) || (i > 0 && fake(parts[i - 1]) && /\b(?:remind\w*|nudge|workout \d)/i.test(s))) return false;
     // "workout 7am" is a daily workout reminder, nothing else: keep it only where the sentence says so.

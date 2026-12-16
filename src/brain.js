@@ -752,7 +752,7 @@ function settingsMessage(state, tz) {
     `7️⃣ Equipment at home: ${state.homeKit ? KIT_LABEL[state.homeKit] : 'none'}`,
     `🌐 Language: ${state.lang === 'zh' ? 'Chinese (text English to switch)' : 'English (text 中文 for Chinese)'}`,
     `🏃 Moves: ${describeMovePrefs(state.moves) || 'no preferences yet'} (say "no lunges", "bad knees", "I love squats" or CLEAR MOVES)`,
-    'DELETE MY DATA erases your height, weight and age. STOP turns everything off.',
+    'DELETE MY DATA erases your height, weight, age and recent messages. STOP turns everything off.',
   ].join('\n');
 }
 
@@ -821,7 +821,8 @@ function handleBodyCommands(state, t) {
   }
   if (/^(delete|forget|remove|erase) (my )?(data|numbers|weight|body|calories|info)/.test(t)) {
     if (p) { delete p.body; delete p.targets; }
-    return { intent: 'body_deleted', text: 'Deleted 🗑️ Your height, weight, age and calorie target are gone. Your workouts and streak are kept. Text CALORIES anytime to set a new target.' };
+    delete state.recent; delete state.careUntil;
+    return { intent: 'body_deleted', text: 'Deleted 🗑️ Your height, weight, age, calorie target and our recent messages are gone. Your workouts and streak are kept. Text CALORIES anytime to set a new target.' };
   }
   if (/^(calories|my calories|calorie target|food goal|my target|targets?|macros|how many calories (?:should|do|can) i (?:eat|need|have).*)$/.test(t)) {
     if (p?.targets && !p.hideNumbers) return { intent: 'body_target', text: formatTargets(p.targets, p) + '\n\nText CALORIES UPDATE to change them.' };
@@ -1121,6 +1122,22 @@ function moreLine(f) {
 
 // Options: workoutId + workoutUrl(id) let the app attach a link to each new workout page.
 // The coach's reply. If the text meant nothing, try once more with small typos fixed ("settngs" -> "settings").
+// A short memory for the AI: her last 3 messages and the coach's replies, kept 24 hours. Never crisis messages.
+export const MEMORY_TURNS = 3;
+export const MEMORY_HOURS = 24;
+export function recentTurns(state, now = new Date()) {
+  const cutoff = now.getTime() - MEMORY_HOURS * 3600 * 1000;
+  return (state?.recent ?? []).filter((r) => Date.parse(r.at) >= cutoff);
+}
+export function remember(state, { text, replies, now = new Date() }) {
+  if (!state || state.optedOut) return state;
+  const b = replies.join('\n').replace(/https?:\/\/\S+/g, '[link]').slice(0, 300);
+  state.recent = [...recentTurns(state, now), { u: String(text).slice(0, 300), b, at: now.toISOString() }].slice(-MEMORY_TURNS);
+  return state;
+}
+// As chat turns for the model.
+export const historyMessages = (state, now) => recentTurns(state, now).flatMap((r) => [{ role: 'user', content: r.u }, { role: 'assistant', content: r.b }]);
+
 // Pregnancy, and after a birth until her doctor clears her: no workout plans, only walks (with her doctor's OK).
 export function walkOnly(state) {
   const avoid = state?.moves?.avoid ?? [];
@@ -1138,7 +1155,13 @@ export const CLEARED = /\b(?:(?:my )?(?:doctor|doc|ob|obgyn|midwife|pt|physio)(?
 // A reply that is a workout plan or asks for workout minutes.
 const WORKOUTISH = /^(?:plan\w*|mobility\w*|ask_minutes|too_short|sample\w*)$/;
 // "is it safe to do squats?", "can I still run?": a question about exercise, for her doctor or midwife.
-export const EXERCISE_Q = /\b(?:safe|ok|okay|okay to|fine|can i|could i|should i|is it bad|allowed)\b.*\b(?:squats?|lift\w*|run\w*|jog\w*|yoga|planks?|crunch\w*|sit-?ups?|exercis\w*|work ?outs?|working out|train\w*|jump\w*|abs?|core|weights?|deadlifts?|hiit|swim\w*|bik\w*|cycl\w*|pilates|lunges?|push-?ups?|stretch\w*|gym|cardio|sports?)\b/;
+const EX = String.raw`(?:squats?|lift\w*|run\w*|jog\w*|yoga|planks?|crunch\w*|sit-?ups?|exercis\w*|work ?outs?|working out|train\w*|jump\w*|abs?|core|weights?|deadlifts?|hiit|swim\w*|bik\w*|cycl\w*|pilates|lunges?|push-?ups?|stretch\w*|gym|cardio|sports?|tennis|pickleball|dance|danc\w*|hik\w*|climb\w*|spin\w*|barre|zumba)`;
+const ASK = String.raw`(?:safe|ok|okay|fine|can i|could i|should i|is it bad|allowed|good for)`;
+export const EXERCISE_Q = new RegExp(String.raw`\b${ASK}\b.*\b${EX}\b|\b${EX}\b.*\b${ASK}\b|^(?:what|how) about\b.*\b${EX}\b|^(?:and|or|can i do|is|are)\b.*\b${EX}\b.*\?`);
+// "I'm new to working out", "beginner": start easy, unless she already tuned the level. Also used on her own words when the AI rewrote them.
+export function noteBeginner(state, t) {
+  if (state && !state.levelTuned && !state.total && /\b(?:i'?m|i am|im)(?: \d{2}(?: years old)?(?: and)?)? (?:new|a beginner|just starting|starting out|really out of shape|out of shape|so out of shape)\b|\bnew to (?:working out|this|exercise|fitness)\b|\bbeginner\b|\bnever (?:worked out|exercised)\b|\bwant to start working out\b/.test(String(t).toLowerCase())) state.level = MIN_LEVEL;
+}
 const isWorkoutText = (r) => /🏋️|🧘|🔥 Warm up|-min warm-up|-min cool-down|How many minutes do you have|Even 10 minutes counts/.test(r);
 
 export function handle(prev, text, opts = {}) {
@@ -1252,6 +1275,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     state.optedOut = true;
     state.active = null;
     state.pending = null;
+    delete state.recent; delete state.careUntil;
     return out('optout', "You're opted out and won't hear from me. Text START anytime to come back.");
   }
   if (state.optedOut) {
@@ -1390,7 +1414,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     if (lim?.avoid?.length || lim?.like?.length || lim?.cardio !== undefined || lim?.strengthen?.length || lim?.more?.length) state.moves = mergeMovePrefs(state.moves, lim);
   }
   // "I'm new to working out, 15 min at home": start easy, unless she already tuned the level.
-  if (!state.levelTuned && !state.total && /\b(?:i'?m|i am|im)(?: \d{2}(?: years old)?(?: and)?)? (?:new|a beginner|just starting|starting out|really out of shape|out of shape|so out of shape)\b|\bnew to (?:working out|this|exercise|fitness)\b|\bbeginner\b|\bnever (?:worked out|exercised)\b|\bwant to start working out\b/.test(t)) state.level = MIN_LEVEL;
+  noteBeginner(state, t);
   // "What should I do tomorrow?": a real plan from her last workout's time and gear, on a different body part.
   const nextUp = /^next workout$/.test(t);
   if (nextUp) {
@@ -1417,7 +1441,7 @@ function handleOnce(prev, text, { now = new Date(), tz = 'America/Los_Angeles', 
     return out('about_ai', "I'm an AI coach, not a person 🤖 The workouts, safety rules and meal plans are built in, and an AI model helps me understand your texts.\nFor pain, injury, pregnancy or medical questions, please also check with a doctor.");
   }
   if (/\b(is my (?:data|info|information|privacy) (?:safe|private|secure)|what (?:data|info) do you (?:keep|store|save|have)|do you (?:store|save|keep|sell) my|privacy|who can see my)\b|我的数据安全|隐私/.test(t)) {
-    return out('privacy', "Here's what I keep 🔒\n• Your workouts, food log, goal and settings, so your plans and progress page work.\n• Height, weight and age only if you send them.\n• Your phone number is not stored; I use a scrambled ID instead. Meal photos are not saved.\n• Your progress page is private: only people with its link can see it.\nText DELETE MY DATA to erase your height, weight and age, or STOP to turn everything off.");
+    return out('privacy', "Here's what I keep 🔒\n• Your workouts, food log, goal and settings, so your plans and progress page work.\n• Height, weight and age only if you send them.\n• Our last 3 messages, for 24 hours, so I can follow the chat. Then they're deleted.\n• Your phone number is not stored; I use a scrambled ID instead. Meal photos are not saved.\n• Your progress page is private: only people with its link can see it.\nText DELETE MY DATA to erase your height, weight, age and recent messages, or STOP to turn everything off.");
   }
 
   // "what do you know about me": her settings, which are exactly what is remembered.

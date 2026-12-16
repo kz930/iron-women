@@ -125,7 +125,7 @@ const NOT_EATING = /workout|\btrain|exercise|\bmins?\b|minutes|\bgym\b|\bhave\b|
 
 // Returns { intent, text } for food logging, or null when the message is not about what they ate.
 // "how many calories today", "what did I eat today", "今天吃了多少卡", "今天的热量"
-const CAL_Q = /\b(how many|how much|total|my|today'?s?)\b.*\b(calories|cals?|kcal|protein)\b|\b(calories|cals?|kcal)\b.*\b(today|so far)\b|\bwhat (did|have) i (eat|eaten|had)\b|\b(food log|my food|what i ate)\b|吃了多少|多少卡|卡路里|热量|今天吃了什么|吃了啥/;
+export const CAL_Q = /\b(how many|how much|total|my|today'?s?)\b.*\b(calories|cals?|kcal|protein)\b|\b(calories|cals?|kcal)\b.*\b(today|so far)\b|\bwhat (did|have) i (eat|eaten|had)\b|\b(food log|my food|what i ate)\b|吃了多少|多少卡|卡路里|热量|今天吃了什么|吃了啥/;
 const ZH_EAT = /(吃了|喝了|早餐|午餐|晚餐|早饭|午饭|晚饭|宵夜|零食)/;
 
 export function todaySoFar(state, date) {
