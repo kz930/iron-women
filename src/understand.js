@@ -1,11 +1,11 @@
 import { parseMovePrefs, SORE } from './movePrefs.js';
 import { foodSafety } from './foodSafety.js';
 import { parseReps } from './moves.js';
-import { fullBodyStats } from './body.js';
+import { fullBodyStats, parseCustomKcal } from './body.js';
 import { healthNote } from './health.js';
 import { quickAnswer } from './answers.js';
 import { howToMove } from './exercises.js';
-import { REMINDER_ASK } from './brain.js';
+import { REMINDER_ASK, TODAY_EDIT, parseRequest } from './brain.js';
 import { parseMove } from './moves.js';
 import { parseDiet } from './food.js';
 // Understand everyday messages: an open model on Nebius turns what she wrote into one or two of the
@@ -70,8 +70,33 @@ export function shouldUnderstand(text, state) {
   if (/\b(are you (?:a )?(?:real|human|a person|a bot|a robot|an? ai)|is this (?:a )?(?:real person|human|a bot|ai)|is my (?:data|info|information|privacy)|do you (?:store|save|keep|sell) my|privacy)\b|你是(?:真人|机器人)|是真人吗|隐私/i.test(t)) return false; // honest, fixed answers
   if (fullBodyStats(t)) return false;
   if (healthNote(t)) return false;
-  if (quickAnswer(t)) return false; // a common question with a fixed, careful answer
+  if (quickAnswer(t)) return false;
+  if (/^(?:pace|speed)\s+\w+[.!]*$/i.test(t.trim())) return false; // calorie pace
+  if (parseCustomKcal(t) != null || /^(?:please )?(?:save|set|update|change|log|record) (?:my )?weight\b|^(?:forget|remove|clear|delete|drop) (?:about )?(?:my |the )?(?:knees?|back|lower back|shoulders?|hips?|ankles?|neck|wrists?|feet|foot|elbows?|core)(?: limits?)?[.!]*$|^(?:turn (?:off )?everything|turn it all off|stop everything)\b/i.test(t.trim())) return false; // calories, weight, a limit, all check-ins off
+  if (/^(?:please )?(?:stop|don'?t|do not) (?:texting|messaging|sending|text|message) me (?:in the|every|each|at) (?:mornings?|evenings?|night)\b|^(?:can you |please )?(?:show|send|give) me my (?:week|month|progress|dashboard|stats page)\b/i.test(t.trim())) return false; // one reminder off, the dashboard
+  if (/\bday \d{1,2} of (?:my )?period\b|\b(?:skipped|missed) (?:my )?(?:workout|gym|training)\b/i.test(t)) return false; // cycle day, a skipped workout
+  { const r = parseRequest(t); if (r.minutes != null && (r.equipment || r.focus) && (t.split(/\s+/).length <= 8 || /\b(?:new to|beginner|just starting|out of shape|never (?:worked out|exercised))\b/i.test(t)) && t.split(/\s+/).length <= 14) return false; } // "upper body with bands 20": the rules build it
+  if (/\b(?:bored|boring|something (?:different|new)|mix it up|switch it up|same (?:moves|workouts?|exercises)|repetitive)\b/i.test(t) && t.split(/\s+/).length <= 10) return false; // new moves from the rules
+  if (/\b(?:quiet|without (?:making )?(?:any )?noise|no noise|downstairs neighbou?rs?)\b|安静|楼下/i.test(t) && t.split(/\s+/).length <= 14) return false; // quiet: no jumping, saved by the rules
+  if (/\b(?:lose|drop) (?:weight|fat)\b.*\b(?:build|gain|tone)\b|\b(?:build|gain)\b.*\b(?:lose|drop) (?:weight|fat)\b|\b(?:gain|put on) (?:some )?weight\b|\bbulk(?:ing)?\b/i.test(t) && t.split(/\s+/).length <= 14) return false; // goals: one clear answer
+  if (/\bgrocer\w*|\bshopping list\b/i.test(t) && t.split(/\s+/).length <= 8) return false; // GROCERY: the rules know the days
+  if (/^(?:(?:i'?m|i am|im) (?:a beginner|new|advanced|experienced)[,.!]? *)?(?:make it |make them )?(?:easier|harder)(?: please)?[.!]*$|^(?:it was |that was )?(?:perfect|just right)[.!]*$/i.test(t.trim())) return false; // level feedback
+  if (parseRequest(t).equipment && t.split(/\s+/).length <= 10 && /\b(?:what (?:should|can|do) i do|what to do|workout|give me|plan|train)\b/i.test(t) && !/\b(?:wear|bring|eat|drink|buy|pack)\b/i.test(t)) return false; // "i'm at the gym, what should i do": the rules build it
+  if (/\b(?:breakfast|lunch|dinner|snack|meal|recipe)s?\b.*\b(?:under|below|less than) \d{3}|\b(?:halal|kosher)\b/i.test(t)) return false; // recipe ideas under a calorie cap, halal/kosher food needs
+  if (parseRequest(t).minutes != null && parseMovePrefs(t.toLowerCase())) return false; // time and a body limit: the rules keep both
+  if (/\b(?:breakfast|lunch|dinner|snack|meal)s? (?:ideas?|options?|recipes?)\b/i.test(t) && /vegetarian|vegan|veggie|meatless|plant[- ]based|pescatarian|protein|\bno \w+/i.test(t)) return false; // recipe ideas
+  if (/\b(?:had|ate|eaten)\b.*\b(?:(?:whole|entire|half (?:a|the)) (?:pizza|pie)|(?:whole |entire |big |family[- ]size )?(?:bag|sleeve|box) of)\b/i.test(t)) return false; // the rules count the slices
+  if (/\b(?:idk|i don'?t know|not sure|no idea|don'?t know) (?:where|how) to (?:start|begin)\b/i.test(t)) return false; // the short intro
+  if (/^(?:i weigh|my weight is|i weighed in at|weighed in at|now i weigh)\b|^(?:bmi|my bmi|what'?s my bmi)\b|\bam i (?:obese|overweight|underweight)\b|\b(?:good|healthy|ideal) weight (?:for me|for my height)\b|\bhow much should i weigh\b/i.test(t.trim())) return false; // weight and BMI: real math
+  if (/\b(?:goal|want|wanna|trying|training for|train for|sign(?:ed)? up for|hope|plan|need)\b.*\b(?:5k|10k|half[- ]marathon|marathon|triathlon|fun run)\b/i.test(t)) return false; // a running goal
+  if (/\$\s?\d+\b.*\b(?:groceries|grocery|food|week)\b|\b\d+ (?:dollars|bucks)\b.*\b(?:groceries|grocery|food|week)\b|\b(?:more|i (?:like|love|prefer))\s+[a-z]+(?: and [a-z]+)?\s+(?:food|dishes|meals|recipes|cuisine)\b/i.test(t)) return false; // budget food, food style
+  if (/\b(?:give me|send me|suggest|recommend|ideas? for|what'?s a good)\b.*\b(?:breakfast|lunch|dinner|snack|meal|recipe)s?\b/i.test(t) && /vegetarian|vegan|veggie|meatless|plant[- ]based|pescatarian|protein/i.test(t)) return false; // recipe ideas from the built-in list
+  if (state?.active && TODAY_EDIT.test(t.toLowerCase().trim())) return false;
+  if (state?.active && /^(?:i'?m|i am|im) (?:actually )?(?:at|in) (?:the |a |my )?(?:park|hotel|office|beach|work)(?: actually| now| today)?[.!]*$/i.test(t.trim())) return false; // the open workout, somewhere else
+  if (/^(?:can you |please |could you )?(?:give me |send me |i want )(?:a |an )?(?:harder|tougher|more intense|easier|lighter|gentler) (?:workout|one)/i.test(t.trim())) return false; // a change to the workout she has open
+  if (/^(?:(?:swap|change|switch|replace|different|another|other|new)(?: (?:my|the|today'?s))? (?:breakfast|lunch|dinner|snack)|(?:换|换个|换一个|换掉)(?:早餐|早饭|午餐|午饭|晚餐|晚饭|加餐))[.!]?$/i.test(t.trim())) return false; // swap one planned meal // a common question with a fixed, careful answer
   if (REMINDER_ASK.test(t.toLowerCase().trim())) return false;
+  if (/^(?:no|no more|stop|stop the|turn off|cancel|i don'?t (?:want|need)) (?:the |my |any )?(?:mornings?|summary|summaries|evenings?|night(?:ly)?|workout|exercise) ?(?:messages?|plans?|texts?|check-?ins?|reminders?|nudges?|summar(?:y|ies))?/i.test(t.trim())) return false; // turning one daily text off
   if (/\bburn(?:ed|t)?\b.*[?？]?$/i.test(t) && /calor|cals?\b|kcal/i.test(t) || /消耗了?多少/.test(t)) return false; // today's burn: the rules have the numbers
   if (/\b(?:last night|yesterday)\b|昨晚|昨天/i.test(t) && /\b(?:had|ate|drank)\b|吃了|喝了/i.test(t) && t.split(/\s+/).length <= 14) return false; // yesterday's food: the rules log it on yesterday // asking about reminders must never turn them off
   if (/\b(?:cheap|budget|affordable|inexpensive)\b.*\b(?:meals?|food|eating|groceries)\b|\bon a budget\b|\bpost[- ]workout (?:meal|food|snack)/i.test(t)) return false; // food questions with a direct answer
@@ -156,12 +181,23 @@ export function keepHerNumbers(route, text) {
   // A reminder time needs a time in her words: a number, 七点, am/pm, noon... Never one the model made up.
   const saysTime = /\d|[一二三四五六七八九十两]\s*点|\b(am|pm|noon|midnight)\b|中午|半夜/i.test(String(text));
   if (!saysTime && route.commands.some((c) => /^(workout|morning|summary)\s+\d/i.test(c))) return null;
+  // "a 20 minute break, remind me tomorrow": a reminder hour must be one she said as a time ("7am", "at 7", "7:30", "7点").
+  const ZH_H = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10, 十一: 11, 十二: 12 };
+  const lowText = String(text).toLowerCase().replace(/(十[一二]?|[一二两三四五六七八九])(?=\s*点)/g, (w) => ZH_H[w]);
+  const herTime = (h) => new RegExp(`\\b${h}(?::\\d\\d)?\\s*(?:am|pm|a\\.m|p\\.m|o'?clock)\\b|\\b(?:at|by|around) ${h}\\b|\\b${h}:\\d\\d|${h}\\s*点`).test(lowText) || (h === '12' && /\bnoon\b|中午/.test(lowText));
+  const timed = route.commands.filter((c) => { const m = c.match(/^(?:workout|morning|summary)\s+(\d{1,2})(?!\d|\s*(?:-?\s*min|minutes?|mins?)\b)/i); return !m || herTime(m[1]) || (Number(m[1]) > 12 && herTime(String(Number(m[1]) - 12))); });
+  if (timed.length < route.commands.length) { if (!timed.length) return null; route = { commands: timed }; }
   const hers = new Set(String(text).match(/\d+/g) ?? []);
   if (!hers.size) {
     // "lose fat": no amount in her words, so none in the goal (the model sometimes copies "10 lb" from its examples).
     const saysAmount = /[一二三四五六七八九十两半]|\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|half|a few|couple)\b/i.test(String(text));
     if (saysAmount) return route;
     return { commands: route.commands.map((c) => (/^goal\b/i.test(c) ? c.replace(/\s*\d+(?:\.\d+)?\s*(?:lb|lbs|pounds?|kg|kgs|kilos?|斤)\b.*$/i, '') : c)) };
+  }
+  // Her age ("I'm 55", "55 years old") is never minutes or a weight.
+  for (const m of String(text).toLowerCase().matchAll(/\b(?:i'?m|i am|im|age|aged) (\d{2})\b(?!\s*(?:min|minutes?|mins|lbs?|kg|pounds))|\b(\d{2}) ?(?:years? old|yo|y\/o)\b/g)) {
+    const n = m[1] ?? m[2];
+    if ((String(text).match(new RegExp(`\\b${n}\\b`, 'g')) ?? []).length === 1) hers.delete(n); // "I'm 30 and have 30 min": the other 30 is minutes
   }
   const ok = route.commands.every((c) => (c.match(/\b\d+(?=\s*(?:min|minutes?|x|times?|kg|lb|g)\b)/gi) ?? []).every((n) => hers.has(n)));
   return ok ? route : null;
@@ -270,9 +306,18 @@ export function keepHerBody(route, text) {
     // An off switch ("REMINDERS OFF", "STOP", "NO SUMMARY") needs a stop word in her own text.
     if (/\b(?:off|stop|no more|cancel|unsubscribe)\b|^no /i.test(String(c)) && /remind|check-?in|summary|morning|stop|unsubscribe/i.test(String(c))
         && !/\b(?:off|stop|no|cancel|don'?t|do not|quit|unsubscribe|enough)\b|不要|别|关|停|取消/i.test(String(text))) return false;
+    // UNDO, DELETE or RESET only when she asked to take something back.
+    if (/^(?:undo|delete|remove|reset|clear)\b/i.test(String(c)) && !/\b(?:undo|delete|remove|wrong|mistake|oops|take (?:it|that) back|reset|clear|erase|didn'?t)\b|撤销|删|错了|不对/i.test(String(text))) return false;
     const mp = parseMovePrefs(String(c).toLowerCase());
     const parts = [...(mp?.avoid ?? []), ...(mp?.strengthen ?? [])].filter((k) => BODY_WORDS[k]);
     return parts.every((k) => BODY_WORDS[k].test(String(text)));
   });
+  // "X for breakfast and Y for lunch and Z for dinner": every meal she named gets logged, even one the model dropped.
+  const meals = [...String(text).toLowerCase().matchAll(/(?:^|\band\b|,|\.)\s*(?:then |also |plus )?(?:i (?:had|ate) |had |ate )?(.+?)\s+for (breakfast|lunch|dinner|snack|dessert)\b/g)].map((m) => [m[1].trim(), m[2]]);
+  if (meals.length >= 2) {
+    const food = commands.filter((c) => /^i had\b/i.test(String(c)));
+    const missing = meals.filter(([, meal]) => !food.some((c) => new RegExp(`\\bfor ${meal}\\b`, 'i').test(String(c))));
+    for (const [what, meal] of missing) if (what.length >= 2 && what.split(/\s+/).length <= 8) commands.push(`I had ${what} for ${meal}`);
+  }
   return commands.length ? { commands } : null;
 }

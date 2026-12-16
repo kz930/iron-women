@@ -73,6 +73,7 @@ const HARD_ON = {
   ankles: /leg swings|half squats|low lunge/i,
   pregnancy: /cobra|spinal twist|torso twists|sphinx|bridge|knees-to-chest|legs up the wall|rest and breathe/i, // no lying flat on the back for long
   postpartum: /cobra|spinal twist/i,
+  diastasis: /cobra|spinal twist|torso twists|knees-to-chest/i,
   // "no floor work": anything done lying, kneeling or sitting on the floor.
   'floor moves': /child's pose|cat-cow|cobra|spinal twist|knees-to-chest|figure-4|bridge|thread the needle|pigeon|butterfly|seated|downward dog|low lunge|legs up the wall|rest and breathe|sphinx/i,
 };

@@ -494,7 +494,7 @@ test('food-style question: other messages are answered, real answers still count
   assert.equal(after('stats').intent, 'stats');
   assert.match(after('我想练手臂 15分钟 有哑铃').replies[0], /15-min Chest, shoulders & arms workout \(dumbbells/);
   assert.equal(after('I have chicken, rice and broccoli').intent, 'fridge');
-  assert.equal(after('I had 2 eggs for breakfast').intent, 'eatlog_ai');
+  assert.equal(after('I had 2 eggs for breakfast').intent, 'eatlog');
   assert.match(after('45 min at the gym, upper body').replies[0], /45-min Upper-body workout \(gym/);
   assert.match(after('1 3').replies[0], /Chinese \/ Asian, Mediterranean/);
   assert.match(after('Thai').replies[0], /Got it/);
@@ -732,4 +732,210 @@ test('big test round: purging, gluten, floor, pounds, mixed meals, fixed answers
   assert.match(chat()('jumped rope for 10 min').replies[0], /Jump rope · 10 min/);
   const h = chat(); h('20 min at home');
   assert.equal(h('太难了').intent, 'adjust');
+});
+
+test('swap one meal: lunch flips to the other choice and back', async () => {
+  const say = chat(); say('meals'); say('6');
+  const a = say('swap lunch');
+  assert.equal(a.intent, 'meal_swap');
+  const first = a.replies[0].match(/Now: (.+)\./)[1];
+  const b = say('swap lunch');
+  assert.notEqual(b.replies[0].match(/Now: (.+)\./)[1], first);
+  assert.equal(say('换晚餐').intent, 'meal_swap');
+});
+
+test('round 3: today edits, kit with a weight, recipes, budgets, housework, UNDO a move, reminders, goals, weight', async () => {
+  let h = chat(); h('30 min at home');
+  assert.match(h('actually make it 20').replies[0], /20-min .*level 2/);
+  assert.equal(h('can i do this workout at the park').intent, 'plan_where');
+  assert.match(h('give me a harder workout').replies[0], /level 3\/5/);
+  h = chat(); h('45 min gym full body');
+  const lp = h('i dont have a leg press machine').replies[0];
+  assert.match(lp, /Swapped out leg press/); assert.doesNotMatch(lp.split('\n\n')[1], /leg press/i);
+  h = chat(); h('i have 5 lb dumbbells');
+  assert.match(h('25 min upper body').replies[0], /dumbbells/);
+  assert.match(chat()('i had a whole pizza').replies[0], /8 slices/);
+  const v = chat()('can you give me a high protein vegetarian dinner');
+  assert.equal(v.intent, 'recipe_ideas'); assert.equal(v.state.food?.avoid?.diet ?? null, null);
+  assert.equal(chat()('i only have 10 dollars for groceries this week').intent, 'food_faq');
+  assert.match(chat()('cleaned the house for an hour').replies[0], /Housework · 60 min/);
+  h = chat(); h('ran 3 miles');
+  assert.equal(h('undo').intent, 'move_undo'); assert.equal(h('stats').state.total, 0);
+  h = chat(); h('reminders on');
+  h('no more morning messages');
+  assert.match(h('reminders').replies[0], /☀️ off .*🌙 9:00 pm/);
+  const g = chat()('my goal is to run a 5k');
+  assert.equal(g.state.profile.goal, 'health');
+  h = chat(); h('5\'4", 150 lb, 30');
+  assert.match(h('i weigh 146 now').replies[0], /146 lb .*4 lb down/);
+  assert.match(chat()("i'm 5'2 and 180 lbs, am i obese").replies[0], /BMI is about 33/);
+  assert.deepEqual(chat()('im pregant').state.moves.avoid, ['pregnancy']);
+  for (const t of ['i feel nauseous during workouts', "i'm in a wheelchair", 'what should I eat before a morning workout', "i don't cook", 'who made you',
+    'can i use this on android', 'text me less', 'i ate nothing today', 'how much does this cost']) assert.equal(chat()(t).intent, 'answer', t);
+  assert.equal(chat()('i wanna start working out but idk where to start').intent, 'intro');
+});
+
+test('missing equipment on today\'s workout, and meal-idea asks that save nothing', () => {
+  let h = chat(); h('20 min at home');
+  assert.match(h("I don't have a leg press").replies[0], /doesn't use a leg press/);
+  assert.match(h('i dont have a mat').replies[0], /No mat needed/);
+  h = chat(); h('45 min gym');
+  assert.match(h('i dont have cables').replies[0], /Swapped out seated cable row/);
+  const v = chat()('vegan breakfast ideas');
+  assert.equal(v.intent, 'recipe_ideas'); assert.equal(v.state.food?.avoid?.diet ?? null, null);
+});
+
+test('round 4: logs, food answers, health limits, level feedback', () => {
+  assert.match(chat()('swam 20 laps').replies[0], /Swim · 30 min/);
+  assert.match(chat()('30 min stairmaster').replies[0], /Stairs · 30 min/);
+  assert.equal(chat()('30 min run').intent, 'plan');
+  const d = chat()("what's a good dinner under 500 calories");
+  assert.equal(d.intent, 'recipe_ideas'); assert.match(d.replies[0], /under 500 cal/);
+  assert.equal(chat()('is 1000 calories a day ok').intent, 'food_safety_lowcal');
+  assert.equal(chat()('i drink 3 cokes a day').intent, 'answer');
+  assert.notEqual(chat()('meal plan for the week').intent, 'answer');
+  assert.deepEqual(chat()("i'm halal").state.food.avoid.other, ['pork', 'alcohol']);
+  for (const t of ['i think i have an eating disorder', 'remind me to drink water', 'can i work out every day', 'i have a 20 lb kettlebell']) assert.equal(chat()(t).intent, 'answer', t);
+  for (const [t, part] of [['i have plantar fasciitis', 'ankles'], ["i'm recovering from acl surgery", 'knees'], ['i have diastasis recti', 'diastasis'], ['i get shin splints when i run', 'ankles']]) {
+    const r = chat()(t); assert.equal(r.intent, 'health_note', t); assert.deepEqual(r.state.moves.avoid, [part], t);
+  }
+  assert.match(chat()("i'm 6 months postpartum").replies[0], /gentle on your core/);
+  assert.equal(chat()('hii im sarah').intent, 'welcome');
+  assert.equal(chat()("i'm a beginner, make it easier").state.level, 1);
+  let h = chat(); h('15 min hotel'); h('done');
+  assert.match(h('it was perfect').replies[0], /Same level next time/);
+  h = chat(); h('30 min gym legs');
+  assert.equal(h('i dont have a hip thrust machine').intent, 'plan_has');
+  h = chat(); h('ran 20 min');
+  assert.match(h('stats').replies[0], /This week: 1 day/);
+});
+
+test('round 5: conceiving, goals, BMI, own workouts, distances, diet changes, places', () => {
+  const ttc = chat()("i'm trying to get pregnant");
+  assert.equal(ttc.intent, 'answer'); assert.equal(ttc.state?.moves?.avoid?.includes('pregnancy') ?? false, false);
+  assert.equal(chat()('im trying to gain weight').state.profile.goal, 'muscle');
+  assert.match(chat()('i want to lose weight and build muscle').replies[0], /you get both/);
+  assert.match(chat()("bmi 5'3 130").replies[0], /BMI is about 23/);
+  assert.match(chat()('i did a 30 minute youtube workout').replies[0], /Workout · 30 min/);
+  let h = chat(); h('i worked out'); assert.match(h('45').replies[0], /Workout · 45 min/);
+  assert.match(chat()('swam 1500m').replies[0], /Swim · 38 min/);
+  assert.match(chat()('rowed 2000 meters').replies[0], /Rowing · 10 min/);
+  assert.match(chat()('i ate an entire bag of chips').replies[0], /a big bag of chips/);
+  h = chat(); h("i'm vegan now"); assert.equal(h("i'm not vegan anymore").state.food.avoid.diet, undefined);
+  h = chat(); h('30 min upper body dumbbells');
+  assert.match(h("i don't have dumbbells today").replies[0], /with no equipment/);
+  h = chat(); h('20'); assert.equal(h('at home').intent, 'plan_where');
+  h = chat(); h('20 min at home'); assert.match(h('gym').replies[0], /\(gym, level 2\)/);
+  assert.deepEqual(chat()('can i do this workout in my apartment without making noise').state.moves.avoid, ['jumping']);
+  for (const t of ["i'm depressed", 'i have a cold, should i work out', 'can you see my photos', 'hola, hablas español?', 'i had nothing but coffee today', 'i have nothing in my fridge', 'my period is late']) assert.equal(chat()(t).intent, 'answer', t);
+  assert.notEqual(chat()('i like korean food').intent, 'answer');
+});
+
+test('round 6: food with a workout, variety, setup feedback, friends, diets, travel', () => {
+  const both = chat()('ran 3 miles this morning and had a smoothie after');
+  assert.equal(both.intent, 'move_log+eatlog'); assert.match(both.replies[1], /smoothie/);
+  assert.match(chat()('had chicken and rice for lunch and went for a 30 min walk').replies[0], /To log the food too/);
+  let h = chat(); const first = h('20 min at home').replies[0];
+  const diff = h("i'm bored of my workouts");
+  assert.match(diff.replies[0], /something different/);
+  const names = (s) => [...s.matchAll(/^\d\. ([^:]+):/gm)].map((m) => m[1]);
+  assert.ok(names(diff.replies[0]).filter((n) => names(first).includes(n)).length <= 1);
+  h = chat(); h('hello'); h('30'); h('done');
+  const fb = h('too easy'); assert.equal(fb.intent, 'adjust'); assert.match(fb.replies[0], /Now back to my question/);
+  assert.equal(chat()('im new to working out, 15 min at home').state.level, 1);
+  assert.match(chat()('i ate a whole sleeve of cookies').replies[0], /a sleeve of cookies/);
+  assert.match(chat()('my friend has an eating disorder, how can i help').replies[0], /kind of you/);
+  for (const t of ['what about keto', 'i want to stop eating junk food', 'why am i not losing weight', "i'm traveling next week", 'i love you', 'change my name', 'what time is it', 'i want to train for a pull up', "i'm at 1200 calories today, is that enough", 'i had a miscarriage']) assert.equal(chat()(t).intent, 'answer', t);
+  assert.equal(chat()('hi my name is sarah').intent, 'welcome');
+  assert.equal(chat()('i have dumbbells and a bench').intent, 'home_kit');
+});
+
+test('round 7: bare minutes, staples, extras, skipped meals, period day, races, pace', () => {
+  assert.match(chat()('gym 45').replies[0], /45-min .*gym/);
+  assert.match(chat()('legs 25 home').replies[0], /25-min Legs/);
+  assert.match(chat()('upper body with bands 20').replies[0], /\(bands, level 2\)/);
+  assert.match(chat()('i ate 2 bananas').replies[0], /2 × banana/);
+  assert.match(chat()('coffee with milk').replies[0], /coffee with milk/);
+  assert.equal(chat()('i had greek yogurt with berries').intent, 'eatlog');
+  assert.match(chat()("i'm on day 3 of my period").replies[0], /Cycle day 3/);
+  assert.notEqual(chat()('i skipped my workout today').intent, 'ask_move_minutes');
+  assert.match(chat()('ran a half marathon today!!').replies[0], /Run · 137 min/);
+  assert.equal(chat()("i'm vegetarian but eat fish").state.food.avoid.diet, 'pescatarian');
+  for (const t of ['i didnt eat breakfast', 'had mcdonalds', 'ive only had 800 calories today', 'im exhausted but want to do something']) assert.equal(chat()(t).intent, 'answer', t);
+  assert.equal(chat()('i only eat 800 calories').intent, 'food_safety_lowcal');
+  const h = chat(); h("5'5 150 28");
+  assert.equal(h('pace faster').intent, 'pace_none');
+});
+
+test('round 8: diet asks, health notes, push-ups, cramps, eating out, setup "it was ok"', () => {
+  const v = chat()('high protein vegan dinner');
+  assert.equal(v.intent, 'recipe_ideas'); assert.equal(v.state.food?.avoid?.diet ?? null, null);
+  assert.deepEqual(chat()("i'm gluten free and vegetarian").state.food.avoid.other, []);
+  const disc = chat()('i have a herniated disc');
+  assert.equal(disc.intent, 'health_note'); assert.deepEqual(disc.state.moves.avoid, ['back']);
+  for (const t of ['i have hypermobility', 'i have fibromyalgia', 'i have endometriosis', 'i have lupus', "i'm anemic"]) assert.equal(chat()(t).intent, 'health_note', t);
+  const pu = chat()("i can't do a single push up");
+  assert.equal(pu.intent, 'answer'); assert.ok(!pu.state.moves?.avoid?.length);
+  for (const t of ['should i stretch before or after', 'i got a cramp in my calf', 'i ate out at an italian restaurant', 'had chipotle']) assert.equal(chat()(t).intent, 'answer', t);
+  assert.match(chat()('played pickleball for an hour').replies[0], /Pickleball · 60 min/);
+  const h = chat(); h('hello'); h('30'); h('done');
+  assert.match(h('it was ok').replies[0], /Same level next time[\s\S]*Now back to my question/);
+});
+
+test('round 9: age is not minutes, beginners start easy, setup and style steps, sleep, water', async () => {
+  const { keepHerNumbers } = await import('../src/understand.js');
+  assert.equal(keepHerNumbers({ commands: ['55 min at home full body'] }, "i'm 55 and just starting"), null);
+  assert.deepEqual(keepHerNumbers({ commands: ['30 min at home'] }, 'i am 30 and have 30 min'), { commands: ['30 min at home'] });
+  const old = chat()("i'm 55 and just starting");
+  assert.equal(old.intent, 'answer'); assert.equal(old.state.level, 1); assert.match(old.replies[0], /bones/);
+  assert.equal(chat()("i want to start working out but i'm really out of shape").state.level, 1);
+  let h = chat(); for (const t of ['hello', '20', 'done', '1', '3']) h(t);
+  assert.match(h("5'4 135 30").replies[0], /how many days a week/);
+  assert.equal(h('4').intent, 'onboard_body');
+  h = chat(); h('meals'); assert.equal(h('reset food').intent, 'diet');
+  h = chat(); h('meals'); assert.equal(h('swap lunch').intent, 'meal_swap');
+  assert.deepEqual(chat()('how do i get a bigger butt').state.moves.more, ['glutes']);
+  for (const t of ["i can't sleep", 'how much water should i drink']) assert.equal(chat()(t).intent, 'answer', t);
+  h = chat(); h('20 min at home'); assert.equal(h("i'm at the park actually").intent, 'plan_where');
+});
+
+test('website examples added for rounds 4 to 9 all work', () => {
+  const cases = [['ran a half marathon', 'move_log'], ['swam 20 laps', 'move_log'], ['played pickleball for an hour', 'move_log'], ["i'm new to working out", 'answer'],
+    ["i'm 55 and just starting", 'answer'], ['quiet workout', 'moves'], ['i have a herniated disc', 'health_note'], ['i have endometriosis', 'health_note'], ["i'm anemic", 'health_note'],
+    ['toned arms', 'moves'], ['a bigger butt', 'moves'], ['vegetarian but i eat fish', 'diet'], ['halal', 'diet'], ['kosher', 'diet'], ['a high protein vegan dinner', 'recipe_ideas'],
+    ['vegan breakfast ideas', 'recipe_ideas'], ['dinner under 500 calories', 'recipe_ideas'], ['i had a sleeve of cookies', 'eatlog'], ['ran 3 miles and had a smoothie after', 'move_log+eatlog'],
+    ['i want to gain weight', 'goal_set']];
+  for (const [t, intent] of cases) assert.equal(chat()(t).intent, intent, t);
+  for (const t of ["i'm at the park", 'at the gym', "i'm bored", 'something different']) { const h = chat(); h('20 min at home'); assert.match(h(t).intent, /^plan/, t); }
+  const h = chat(); h('goal lose fat'); h("5'4\", 140 lb, 30");
+  assert.equal(h('pace slower').intent, 'body_saved');
+});
+
+test('round 10: real reminder changes, my week, last night, each way, doctor, microwave, tendons', () => {
+  let h = chat(); h('reminders on');
+  const off = h('stop texting me in the morning');
+  assert.equal(off.intent, 'reminders'); assert.equal(off.state.reminders.morning, null);
+  assert.equal(chat()('what time is my reminder').intent, 'reminders');
+  assert.match(chat()('went dancing last night for 2 hours').replies[0], /Logged for yesterday/);
+  assert.match(chat()('biked to work 20 min each way').replies[0], /40 min/);
+  const doc = chat()('my doctor said no exercise for 2 weeks');
+  assert.equal(doc.intent, 'answer'); assert.doesNotMatch(doc.replies[0], /STRETCH/);
+  assert.doesNotMatch(chat()('i only have a microwave').replies[0], /squat|jump/i);
+  for (const t of ['i want to eat more protein', "i'm recovering from covid"]) assert.equal(chat()(t).intent, 'answer', t);
+  for (const t of ['i have tendonitis in my elbow', 'i have carpal tunnel']) assert.equal(chat()(t).intent, 'health_note', t);
+  assert.match(chat()("i'm going on vacation for a week, pause").replies[0], /REMINDERS OFF/);
+});
+
+test('round 11: no false saves, a limit can be forgotten, all check-ins off, missed periods', async () => {
+  const { keepHerNumbers } = await import('../src/understand.js');
+  assert.deepEqual(keepHerNumbers({ commands: ['workout 20 min at home full body', 'workout 7am'] }, 'i have a 20 minute break, remind me tomorrow too'), { commands: ['workout 20 min at home full body'] });
+  assert.deepEqual(keepHerNumbers({ commands: ['workout 18:00'] }, 'remind me at 6pm'), { commands: ['workout 18:00'] });
+  assert.equal(chat()('set my calories to 900').intent, 'custom_kcal_low');
+  assert.equal(chat()('save my weight as 140').intent, 'weight_need');
+  const h = chat(); h('bad knees');
+  assert.deepEqual(h('forget my knees').state.moves.avoid, []);
+  const off = chat()('turn off everything');
+  assert.equal(off.intent, 'reminders'); assert.equal(off.state.reminders.on, false);
+  for (const t of ['delete my workout from yesterday', "i've lost my period for 3 months"]) assert.equal(chat()(t).intent, 'answer', t);
+  assert.equal(chat()('my period started yesterday').intent, 'cycle_set');
 });

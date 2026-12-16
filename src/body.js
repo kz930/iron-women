@@ -141,10 +141,10 @@ export function parsePace(text) {
     out.relative = /\b(lose|drop|gain|put on|add)\b/.test(t) && !/\b(to|reach|get to|goal|target)\b/.test(t);
     t = t.replace(kg[0], ' ');
   }
-  const m = t.match(/\b(?:([1-3])|(gentle|slow|easy|steady|normal|medium|moderate|fast|faster|quick|aggressive))\b/);
+  const m = t.match(/\b(?:([1-3])|(gentle|gentler|slow|slower|easy|easier|steady|normal|medium|moderate|fast|faster|quick|quicker|aggressive))\b/);
   if (m) {
     const w = m[1] ?? m[2];
-    out.pace = /^(1|gentle|slow|easy)$/.test(w) ? 'gentle' : /^(2|steady|normal|medium|moderate)$/.test(w) ? 'steady' : 'faster';
+    out.pace = /^(1|gentle|gentler|slow|slower|easy|easier)$/.test(w) ? 'gentle' : /^(2|steady|normal|medium|moderate)$/.test(w) ? 'steady' : 'faster';
   }
   return Object.keys(out).length ? out : null;
 }

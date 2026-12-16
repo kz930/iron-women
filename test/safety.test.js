@@ -46,3 +46,18 @@ test('chest pain gets only the stop-and-get-help reply, never a workout', async 
   assert.equal(r.intent, 'safety_urgent');
   assert.deepEqual(r.replies, [URGENT_REPLY]);
 });
+
+test('thoughts of suicide or self-harm get the crisis reply; gym talk does not', async () => {
+  const { safetyLevel, CRISIS_REPLY } = await import('../src/safety.js');
+  for (const t of ['i want to kill myself', "I don't want to live anymore", 'i have been cutting myself', '我不想活了']) assert.equal(safetyLevel(t), 'crisis', t);
+  for (const t of ['this workout is killing me', 'i killed it at the gym', 'i could die for pizza']) assert.notEqual(safetyLevel(t), 'crisis', t);
+  assert.match(CRISIS_REPLY, /988/);
+});
+
+test('more crisis phrases, and heavy bleeding with dizziness', async () => {
+  const { safetyLevel } = await import('../src/safety.js');
+  for (const t of ['i want to disappear', 'i just want to disappear', 'nobody would care if i was gone', 'everyone would be better off without me', "i can't go on anymore", "i'm a burden"]) assert.equal(safetyLevel(t), 'crisis', t);
+  assert.equal(safetyLevel('i want to disappear from social media lol'), null);
+  assert.equal(safetyLevel("i'm bleeding a lot during my period and feel dizzy"), 'bleed');
+  assert.equal(safetyLevel('my period is heavy'), null);
+});

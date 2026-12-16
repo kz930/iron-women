@@ -87,6 +87,7 @@ export function logItems(state, items, { date, source = 'estimate', meal = null,
   log.entries.push(...entries);
   recordFood(state, date, entries.map((e) => ({ ...e, ...(meal ? { meal } : {}) })));
   state.lastLog = { date, n: entries.length };
+  state.lastEntry = { kind: 'food', date };
   // How many items each message logged today, so UNDO takes a whole message back.
   if (state.logSizes?.date !== date) state.logSizes = { date, sizes: [] };
   state.logSizes.sizes = [...state.logSizes.sizes, entries.length].slice(-30);
@@ -119,7 +120,7 @@ function logReply(state, items) {
   return lines.join('\n');
 }
 
-const EAT_WORDS = /\b(i had|i've had|ive had|i ate|i just ate|just ate|ate|had|ordered|grabbed|i got|eating|drank|i drank)\b|^(breakfast|lunch|dinner|snack)\s*(was|:)/;
+const EAT_WORDS = /\b(i had|i've had|ive had|i ate|i just ate|just ate|ate|had|ordered|grabbed|i got|eating|drank|i drank)\b|^(breakfast|lunch|dinner|snack)\s*(was|:)|^(?:a |an |my |one |two |\d )?(?:iced |hot |black )?(?:coffee|latte|cappuccino|tea|matcha|smoothie|protein shake)(?: with [a-z ]{2,20})?[.!]*$/;
 const NOT_EATING = /workout|\btrain|exercise|\bmins?\b|minutes|\bgym\b|\bhave\b|great day|good day|bad day|fun|time|enough|done|finished|too (easy|hard)/;
 
 // Returns { intent, text } for food logging, or null when the message is not about what they ate.
@@ -155,6 +156,7 @@ export function handleFoodLog(state, t, { date }) {
     delete state.lastLog;
     return { intent: 'eatlog_undo', text: gone.length ? `Removed: ${gone.map((g) => g.name).join(' + ')} ✅` : 'Nothing to undo today.' };
   }
+  if (/^(?:换|换个|换一个|换掉)(?:早餐|早饭|午餐|午饭|晚餐|晚饭|加餐)$/.test(t)) return null; // "换晚餐": swap a planned meal, not a log
   const zh = ZH_EAT.test(t);
   if (!zh && (!EAT_WORDS.test(t) || NOT_EATING.test(t))) return null;
 

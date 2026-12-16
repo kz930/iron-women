@@ -1,15 +1,16 @@
-import { safetyLevel, withPainNote, URGENT_REPLY, DIZZY_REPLY } from './safety.js';
+import { safetyLevel, withPainNote, URGENT_REPLY, DIZZY_REPLY, CRISIS_REPLY, BLEED_REPLY } from './safety.js';
 import { warmupFor, cooldownFor, mobMinutes, MOBILITY_ZH } from './mobility.js';
 import { movePrefItems } from './movePrefs.js';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import { realCommands } from './realCommands.js';
 import { handle, newState, GOALS, FOCUS_LABEL, EQUIPMENT_LABEL, morningMessage, summaryMessage, workoutReminderMessage, buildWorkout } from './brain.js';
 import { infoFor, demoUrl } from './exercises.js';
 import { EXERCISES_ZH, FOCUS_ZH, EQUIPMENT_ZH, GOAL_ZH } from './exercises-zh.js';
 import { GOAL_FOOD_TIP_ZH } from './recipes-zh.js';
 import { hashPerson, redact } from './privacy.js';
 import { verifyWebhook, normalizeInbound, sendLinqMessage } from './linq.js';
-import { trackUser, askCoach, askRecipe, askEstimate } from './integrations.js';
+import { trackUser, askCoach, askRecipe, askEstimate, aboutHer } from './integrations.js';
 import { logItems, localTime, PAST_FOOD } from './daily.js';
 import { guessMeal, movedToday } from './moves.js';
 import { parseEatOut } from './eatout.js';
@@ -258,7 +259,9 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     const safety = safetyLevel(text);
     const before = store.getChat(chatKey);
     let out;
-    if (safety === 'urgent' && !before?.optedOut) out = { intent: 'safety_urgent', replies: [URGENT_REPLY] };
+    if (safety === 'crisis') out = { intent: 'safety_crisis', replies: [CRISIS_REPLY] }; // even after STOP: this one always answers
+    else if (safety === 'urgent' && !before?.optedOut) out = { intent: 'safety_urgent', replies: [URGENT_REPLY] };
+    else if (safety === 'bleed' && !before?.optedOut) out = { intent: 'safety_bleed', replies: [BLEED_REPLY] };
     else if (safety === 'dizzy' && !before?.optedOut) out = { intent: 'safety_dizzy', replies: [DIZZY_REPLY] };
     else {
       out = await replyEnglish(chatKey, text);
@@ -310,8 +313,9 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       const route = u.route;
       log(`understand ${route?.chat ? 'chat' : route?.commands ? `commands=${route.commands.length}` : `none${u.error ? ` (${u.error})` : ''}`}${u.telemetry ? ` ${badgeText(u.telemetry)}` : ''}`);
       if (route?.chat) {
-        const ai = await askCoach({ fetchImpl, baseUrl: config.llmBaseUrl, apiKey: config.llmApiKey, model: config.llmModel, text });
-        if (ai) return { intent: 'chat', replies: [ai], nebius: u.telemetry ? { source: 'live', telemetry: u.telemetry } : null };
+        const ai = await askCoach({ fetchImpl, baseUrl: config.llmBaseUrl, apiKey: config.llmApiKey, model: config.llmModel, text, about: aboutHer(prev) });
+        const real = realCommands(ai);
+        if (real) return { intent: 'chat', replies: [real], nebius: u.telemetry ? { source: 'live', telemetry: u.telemetry } : null };
       }
       if (route?.commands) {
         const before = store.getChat(chatKey);
@@ -379,7 +383,7 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
       if (live) nebiusInfo = { source: live.source, telemetry: live.telemetry };
     }
     if (result.intent === 'unknown' && coach) {
-      const ai = await askCoach({ ...llm, text: original });
+      const ai = realCommands(await askCoach({ ...llm, text: original, about: aboutHer(result.state) }));
       if (ai) replies = [ai];
     }
     // Ingredients the built-in recipes don't cover well: ask the AI (Nebius) for a custom recipe.

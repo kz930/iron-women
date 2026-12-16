@@ -8,13 +8,14 @@ const toDate = (s) => new Date(s + 'T12:00:00Z');
 const iso = (d) => d.toISOString().slice(0, 10);
 export const daysBetween = (a, b) => Math.round((toDate(b) - toDate(a)) / DAY);
 
-const PERIOD_RE = /\b(?:(?:my )?period (?:started|start(?:s|ed)? on|came|began|is here)|got my period|started my period|first day of (?:my )?period|i'?m on my period|on my period)\b/;
+const PERIOD_RE = /\b(?:(?:my )?period (?:started|start(?:s|ed)? on|came|began|is here)|got my period|started my period|first day of (?:my )?period|i'?m on my period|on my period|day \d{1,2} of (?:my )?period)\b/;
 
 // "yesterday", "3 days ago", "dec 3", "3 dec", "12/3", or today. 'too_old' past 60 days.
 function parseWhen(t, today) {
   const year = Number(today.slice(0, 4));
   let d = null;
-  const ago = t.match(/(\d{1,2})\s*days?\s*ago/);
+  const dayN = t.match(/\bday (\d{1,2}) of (?:my )?period\b/);
+  const ago = dayN ? [null, String(Number(dayN[1]) - 1)] : t.match(/(\d{1,2})\s*days?\s*ago/);
   const named = t.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*(\d{1,2})\b|\b(\d{1,2})\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/);
   const slash = t.match(/\b(\d{1,2})\/(\d{1,2})\b/);
   if (/\byesterday\b/.test(t)) d = iso(new Date(toDate(today) - DAY));

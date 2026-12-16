@@ -343,3 +343,35 @@ test('the honesty filter also catches curly apostrophes', async () => {
   const { honest } = await import('../src/integrations.js');
   assert.equal(honest('Not at all. I’ve worked with women in their 50s. What time works?'), 'Not at all. What time works?');
 });
+
+test('the chat model is told about pregnancy and sore joints', async () => {
+  const { aboutHer } = await import('../src/integrations.js');
+  assert.equal(aboutHer({ moves: { avoid: ['pregnancy', 'jumping', 'knees'] } }), 'she is pregnant, bad knees');
+  assert.equal(aboutHer({ moves: { avoid: ['burpees'] } }), null);
+});
+
+test('chat replies keep only commands that really work', async () => {
+  const { realCommands } = await import('../src/realCommands.js');
+  assert.equal(realCommands('RPE is effort from 1 to 10. You can text "RPE 7" after a set. Want a plan? Text "20 min at home".'), 'RPE is effort from 1 to 10. Want a plan? Text "20 min at home".');
+  assert.equal(realCommands('Text DONE I will log it. Text MEALS for food.'), 'Text DONE I will log it. Text MEALS for food.');
+  assert.equal(realCommands('Text LOG RPE 8 anytime.'), null);
+});
+
+test('chat replies never promise reminders that do not exist', async () => {
+  const { realCommands } = await import('../src/realCommands.js');
+  assert.equal(realCommands('Drink about 2 liters a day. Want a simple hydration reminder? Text "workout 7am" and I\'ll send a daily nudge. 💧'), 'Drink about 2 liters a day. 💧');
+  assert.equal(realCommands('Text "workout 7am" for a daily workout reminder.'), 'Text "workout 7am" for a daily workout reminder.');
+});
+
+test('model output: UNDO only when asked, and every named meal is kept', async () => {
+  const { keepHerBody } = await import('../src/understand.js');
+  assert.equal(keepHerBody({ commands: ['undo'] }, 'i ate an entire bag of chips'), null);
+  assert.deepEqual(keepHerBody({ commands: ['undo'] }, 'oops wrong one'), { commands: ['undo'] });
+  assert.deepEqual(keepHerBody({ commands: ['I had 2 eggs and toast for breakfast', 'I had a turkey sandwich for lunch'] }, 'i had 2 eggs and toast for breakfast and a turkey sandwich for lunch and salmon for dinner').commands.at(-1), 'I had salmon for dinner');
+});
+
+test('"workout 7am" is offered only as a reminder', async () => {
+  const { realCommands } = await import('../src/realCommands.js');
+  assert.equal(realCommands('Try 12 hours overnight. Want a simple plan? Text "workout 7am" and I\'ll send a plan.'), 'Try 12 hours overnight.');
+  assert.equal(realCommands('Rest tonight. Text "workout 7am" for a daily reminder.'), 'Rest tonight. Text "workout 7am" for a daily reminder.');
+});

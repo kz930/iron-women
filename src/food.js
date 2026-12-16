@@ -358,10 +358,11 @@ const EXTRA_FOODS = [
 const NOT_FOOD = /^(problem|problems|thanks?|thank you|thx|worries|equipment|time|gym|weights?|dumbbells?|bands?|way|idea|ones?|more|rest|need|it|that|this|longer|mins?|minutes?|days?|pain|energy|stress|sleep|sugar crash|clue|i|you|me|thing|things|worry)$/;
 
 export function parseDiet(t) {
-  t = t.replace(/\b(?:i'?m |i am )?lactose[- ]intolerant\b|\bdairy[- ]free\b|乳糖不耐受?/g, 'no dairy')
+  t = t.replace(/\b(?:i'?m |i am |im |i eat |i only eat |i keep )?halal\b/g, 'no pork, no alcohol').replace(/\b(?:i'?m |i am |im |i eat |i keep )?kosher\b/g, 'no pork, no shellfish')
+    .replace(/\b(?:i'?m |i am )?lactose[- ]intolerant\b|\bdairy[- ]free\b|乳糖不耐受?/g, 'no dairy')
     .replace(/\b(?:i'?m |i am |im )?(?:gluten[- ]free|celiac|coeliac)\b|麸质过敏|不吃麸质/g, 'no gluten')
     .replace(/\b(?:i'?m |i am |im )?(nut|egg|soy)[- ]free\b/g, 'no $1');
-  const diet = /\bvegan\b/.test(t) ? 'vegan' : /vegetarian|veggie diet|no meat|don'?t eat meat/.test(t) ? 'vegetarian' : /pescatarian|pescetarian/.test(t) ? 'pescatarian' : null;
+  const diet = /\bvegan\b/.test(t) ? 'vegan' : /pescatarian|pescetarian/.test(t) || (/vegetarian|no meat|don'?t eat meat/.test(t) && /\b(?:but|except|still|also) (?:i )?(?:eat |do eat )?(?:fish|seafood|salmon)|\beat fish\b/.test(t)) ? 'pescatarian' : /vegetarian|veggie diet|no meat|don'?t eat meat/.test(t) ? 'vegetarian' : null;
   const items = [];
   const other = [];
   const m = t.match(/(?:\bno\b|\bwithout\b|allergic to|allergy to|allergies:?|intolerant to|can'?t eat|cannot eat|don'?t eat|avoid|don'?t like|do not like|hate|dislike)\s+(.+)/) ??
@@ -371,7 +372,7 @@ export function parseDiet(t) {
   if (m) {
     for (let phrase of m[1].split(/,|;|\/|\band\b|\bor\b|\bno\b|\balso\b|\bplus\b|\bplease\b|\bthanks?\b/)) {
       phrase = phrase.replace(/[^a-z' -]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(any|eating|eat|like|the|i|i'?m|to|allergic to)\s+/, '');
-      if (!phrase || phrase.length > 25 || NOT_FOOD.test(phrase) || phrase === 'meat') continue;
+      if (!phrase || phrase.length > 25 || NOT_FOOD.test(phrase) || /^(?:meat|vegetarian|vegan|pescatarian|veggie|plant[- ]based)$/.test(phrase)) continue;
       const expanded = phrase.replace(/\b(fish|seafood)\b/g, 'salmon tuna shrimp').replace(/\b(dairy|lactose)\b/g, 'yogurt cottage cheese cheese milk').replace(/\bgluten\b/g, 'bread pasta tortilla oats');
       let hit = false;
       for (const [k, v] of Object.entries(INGREDIENTS)) if (v.re.test(expanded)) { if (!items.includes(k)) items.push(k); hit = true; }
@@ -666,3 +667,20 @@ export function recipeDetail(id, { hide = false, zh = false } = {}) {
 
 export const RECIPE_LIST = RECIPES;
 export const INGREDIENT_LIST = INGREDIENTS;
+
+// "a high protein vegetarian dinner": a few built-in recipes that fit, for a question (nothing is saved).
+export function suggestRecipes({ text, avoid = {} }) {
+  const t = String(text ?? '').toLowerCase();
+  const meal = (t.match(/\b(breakfast|lunch|dinner|snack)\b/) ?? [])[1] ?? (/supper/.test(t) ? 'dinner' : null);
+  const diet = /\bvegan\b/.test(t) ? 'vegan' : /vegetarian|veggie|meatless|plant[- ]based/.test(t) ? 'vegetarian' : /pescatarian|pescetarian/.test(t) ? 'pescatarian' : avoid.diet ?? null;
+  const asked = /\b(?:no|without)\b/.test(t) ? parseDiet(t) ?? {} : {};
+  const rules = { ...avoid, diet, items: [...(avoid.items ?? []), ...(asked.items ?? [])], other: [...(avoid.other ?? []), ...(asked.other ?? [])] };
+  const high = /protein/.test(t);
+  const cap = Number(t.match(/\b(?:under|below|less than|max|at most)\s*(\d{3,4})\s*(?:k?cals?|calories)?/)?.[1]) || null;
+  let list = RECIPES.filter((r) => (!meal || r.meal === meal) && recipeOk(r, rules) && (!cap || r.kcal <= cap));
+  if (high) list = list.filter((r) => r.protein >= (r.meal === 'snack' ? 10 : 20));
+  list = list.sort((a, b) => (high ? b.protein - a.protein : 0)).slice(0, 3);
+  if (!list.length) return null;
+  const what = [high ? 'high-protein' : '', diet ?? '', meal ?? 'meal'].filter(Boolean).join(' ');
+  return `${list.length} ${what} ideas${cap ? ` under ${cap} cal` : ''} 🍽️\n${list.map((r, i) => `${i + 1}. ${r.name} (~${r.kcal} cal, ${r.protein} g protein, ${r.min} min)`).join('\n')}\nText MEALS for a full day, or tell me what you have, like "I have tofu and rice".`;
+}

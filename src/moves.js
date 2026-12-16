@@ -21,15 +21,21 @@ const ACTIVITIES = [
   { type: 'Climbing', met: 8, re: /\b(climb(?:ed|ing)?|boulder(?:ed|ing)?)\b/ },
   { type: 'Stairs', met: 8, re: /\b(stairs|stair ?master|stair climber|stepper)\b/ },
   { type: 'Elliptical', met: 5, re: /\belliptical\b/ },
-  { type: 'Tennis', met: 7, re: /\b(tennis|pickleball|badminton)\b/ },
+  { type: 'Tennis', met: 7, re: /\btennis\b/ },
+  { type: 'Pickleball', met: 4.5, re: /\bpickleball\b/ },
+  { type: 'Badminton', met: 5.5, re: /\bbadminton\b/ },
+  { type: 'Housework', met: 3.3, re: /\b(?:clean(?:ed|ing)? (?:the |my |our )?(?:house|apartment|flat|kitchen|room|bathroom|garage)|housework|house ?work|vacuum(?:ed|ing)?|mopp(?:ed|ing)|chores)\b/ },
+  { type: 'Gardening', met: 4, re: /\b(?:garden(?:ed|ing)?|yard ?work|mow(?:ed|ing)? the lawn|raked leaves|raking)\b/ },
   { type: 'Sports', met: 6.5, re: /\b(basketball|soccer|volleyball|football)\b/ },
+  // Last: a workout of her own ("a youtube workout", "I worked out", "a barre class").
+  { type: 'Workout', met: 5, re: /\b(?:workout|worked out|work out|exercised|training session|barre|zumba|bootcamp|boot camp|hiit|class)\b/ },
 ];
 
 // Minutes per km at an easy pace, for distances.
 const PACE_MIN_PER_KM = { Treadmill: 8, Run: 6.5, Walk: 12, Hike: 15, Cycling: 3, Spin: 3, Swim: 25, Rowing: 5, Elliptical: 7 };
 
 // It must sound done, not asked for: "I have 30 minutes, want legs" is a workout request.
-const DONE_CUE = /\b(ran|jogged|jumped|skipped|walked|hiked|swam|biked|cycled|rode|rowed|danced|lifted|climbed|boxed|did|went|played|finished|completed|just|today i|this morning i|logged?)\b/;
+const DONE_CUE = /\b(worked out|exercised|ran|jogged|jumped|skipped(?= (?:rope|for))|cleaned|vacuumed|mopped|gardened|mowed|raked|walked|hiked|swam|biked|cycled|rode|rowed|danced|lifted|climbed|boxed|did|went|played|finished|completed|just|today i|this morning i|logged?)\b/;
 const ASKING = /\?|\b(want|wanna|give me|can you|could you|plan|workout for|i have \d+|i've got \d+|i got \d+ ?min)\b/;
 
 // Reps of a move she did on her own: "did 50 pushups", "100 squats and 30 sit-ups done".
@@ -61,35 +67,45 @@ export function parseReps(t) {
 export function parseMove(t) {
   const reps = parseReps(t);
   if (reps && !/\b(min|mins|minutes?|hours?|hrs?)\b/.test(t)) return reps;
-  if (ASKING.test(t) || !DONE_CUE.test(t)) return null;
+  // "30 min stairmaster", "tennis 1 hour": a short time + an activity we don't plan is a log, even without "did".
+  const bare = /^(?:\d+(?:\.\d+)?\s*(?:h|hr|hrs|hours?|m|min|mins|minutes?)\s+(?:of\s+)?(?:on\s+(?:the\s+)?)?[a-z ]{3,25}|[a-z ]{3,25}?\s+(?:for\s+)?\d+(?:\.\d+)?\s*(?:h|hr|hrs|hours?|m|min|mins|minutes?))[.!]*$/.test(t)
+    && !/\b(?:yoga|stretch\w*|home|gym|legs?|arms?|upper|lower|full|core|abs|glutes?|booty|dumbbells?|bands?|weights?|workout|hiit|cardio|warm|cool|today|tomorrow|please)\b/.test(t);
+  const bareOk = bare && ACTIVITIES.some((a) => a.re.test(t) && !['Run', 'Walk'].includes(a.type)); // "30 min run" may be a plan: ask the usual way
+  if (ASKING.test(t) || !(DONE_CUE.test(t) || bareOk)) return null;
   // "did a 5k" with no other word is a run; "walked 5k" is a walk.
   const act = ACTIVITIES.find((a) => a.re.test(t)) ?? (/\b(5k|10k)\b/.test(t) ? ACTIVITIES.find((a) => a.type === 'Run') : null);
   if (!act) return null;
   let minutes = null;
   const h = t.match(/(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hours?)\b(?:\s*(?:and\s*)?(\d+)\s*(?:m|min|mins|minutes?)\b)?/);
-  const m = t.match(/(\d+)\s*(?:m|min|mins|minutes?)\b/);
+  const m = t.match(/\b(\d{1,3})\s*(?:m|min|mins|minutes?)\b|\b(\d+)\s*(?:min|mins|minutes?)\b/);
   if (h) minutes = Math.round(Number(h[1]) * 60 + Number(h[2] ?? 0));
-  else if (m) minutes = Number(m[1]);
+  else if (m) minutes = Number(m[1] ?? m[2]);
   else if (/\b(?:an|one) hour and a half\b|\ban hour and 30\b/.test(t)) minutes = 90;
   else if (/\bhalf an hour\b|半小时/.test(t)) minutes = 30;
   else if (/\b(?:an|one) hour\b|一个?小时/.test(t)) minutes = 60;
   else if (/\btwo hours\b|两个?小时/.test(t)) minutes = 120;
+  // "swam 20 laps": about 1.5 minutes a lap of a 25 m pool.
+  const laps = !minutes && act.type === 'Swim' && t.match(/(\d{1,3})\s*(?:laps?|lengths?)\b/);
+  if (laps) minutes = Math.max(1, Math.round(Number(laps[1]) * 1.5));
   const steps = t.match(/(\d[\d,]*)\s*(?:k\s*)?steps\b/);
   let stepCount = null;
   if (steps) stepCount = Number(steps[1].replace(/,/g, '')) * (/\d\s*k\s*steps/.test(t) ? 1000 : 1);
   if (!minutes && stepCount) minutes = Math.round(stepCount / 100); // about 100 steps a minute
   // A distance ("walked 5k", "ran 3 miles", "5公里"): minutes at an easy, usual pace.
-  const dist = !minutes && !stepCount && t.match(/(\d+(?:\.\d+)?)\s*(k|km|kms|kilometers?|kilometres?|mi|miles?|公里)(?![a-z])/);
+  if (minutes && /\b(?:each way|both ways|there and back|round trip)\b/.test(t) && /\beach way\b/.test(t)) minutes *= 2; // "biked to work 20 min each way"
+  const race = !minutes && !stepCount && t.match(/\b(half[- ]marathon|marathon|10k|5k)\b/);
+  if (race && act.type === 'Run' && !/\d+(?:\.\d+)?\s*(?:k|km|mi|miles?)\b(?!.*\b(?:5k|10k)\b)/.test(t.replace(/\b(?:5k|10k)\b/, ''))) minutes = Math.round({ 'half marathon': 21.1, 'half-marathon': 21.1, marathon: 42.2, '10k': 10, '5k': 5 }[race[1]] * PACE_MIN_PER_KM.Run);
+  const dist = !minutes && !stepCount && (t.match(/(\d+(?:\.\d+)?)\s*(k|km|kms|kilometers?|kilometres?|mi|miles?|公里)(?![a-z])/) ?? t.match(/(\d{3,5})\s*(m|meters?|metres?|米)(?![a-z])/));
   if (dist) {
-    const km = Number(dist[1]) * (/^mi/.test(dist[2]) ? 1.6 : 1);
+    const km = Number(dist[1]) * (/^mi/.test(dist[2]) ? 1.6 : /^(?:m|meters?|metres?|米)$/.test(dist[2]) ? 0.001 : 1);
     minutes = Math.round(km * (PACE_MIN_PER_KM[act.type] ?? 10));
   }
   // She did it but didn't say how long ("ran", "went for a walk"): ask.
-  if (minutes == null && t.split(/\s+/).length <= 6 && !/\d/.test(t)) return { type: act.type, met: act.met, minutes: null, kcal: null, steps: null, ...(/\byesterday\b|昨天/.test(t) ? { when: 'yesterday' } : {}) };
+  if (minutes == null && t.split(/\s+/).length <= 6 && !/\d/.test(t)) return { type: act.type, met: act.met, minutes: null, kcal: null, steps: null, ...(/\byesterday\b|\blast night\b|昨天|昨晚/.test(t) ? { when: 'yesterday' } : {}) };
   if (!(minutes >= 1 && minutes <= 600)) return null;
   const cal = t.match(/(\d{2,4})\s*(?:cal|cals|kcal|calories)\b/);
   const kcal = cal && Number(cal[1]) <= 3000 ? Number(cal[1]) : null;
-  return { type: act.type, met: act.met, minutes, kcal, steps: stepCount, ...(/\byesterday\b|昨天/.test(t) ? { when: 'yesterday' } : {}) };
+  return { type: act.type, met: act.met, minutes, kcal, steps: stepCount, ...(/\byesterday\b|\blast night\b|昨天|昨晚/.test(t) ? { when: 'yesterday' } : {}) };
 }
 
 export function estimateKcal({ met, minutes }, weightKg) {

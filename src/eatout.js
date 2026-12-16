@@ -78,6 +78,15 @@ const FOODS = [
   ['slice of cake', /cake|cheesecake/, 450, 5],
   ['chips', /\bchips\b|crisps/, 150, 2],
   ['protein bar', /protein bar/, 200, 20],
+  ['coffee with milk', /coffee with (?:milk|oat milk|almond milk|cream|creamer)/, 60, 2],
+  ['coffee', /\b(?:black )?coffee\b/, 5, 0],
+  ['tea', /\b(?:green |black |herbal )?tea\b/, 2, 0],
+  ['banana', /\bbananas?\b/, 105, 1],
+  ['apple', /\bapples?\b/, 95, 0],
+  ['orange', /\boranges?\b/, 62, 1],
+  ['Greek yogurt', /\b(?:greek )?yog(?:h)?urt\b/, 150, 15],
+  ['egg', /\b(?:boiled |hard[- ]boiled |fried |scrambled )?eggs?\b/, 70, 6],
+  ['toast', /\btoast\b/, 80, 3],
 ];
 
 const WORD_NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, couple: 2, few: 3 };
@@ -92,8 +101,14 @@ export function parseEatOut(text) {
     // A number or "two" just before the dish: "3 tacos", "two slices of pizza"
     const before = t.slice(Math.max(0, m.index - 22), m.index);
     const q = before.match(/(\d+|a|an|one|two|three|four|five|six|couple|few)\s+(?:(?:slices?|pieces?|of|cups?|glass(?:es)?|scoops?|small|large|big)\s+)*$/);
-    const qty = Math.min(q ? Number(q[1]) || WORD_NUM[q[1]] || 1 : 1, 10);
-    found.push({ name, kcal: kcal * qty, protein: protein * qty, qty, at: m.index });
+    let qty = Math.min(q ? Number(q[1]) || WORD_NUM[q[1]] || 1 : 1, 10);
+    let bigBag = false;
+    // "a whole pizza", "an entire pizza": about 8 slices.
+    if (/^slice of /.test(name) && /\b(?:whole|entire|full|large)\s+$/.test(before)) qty = 8;
+    else if (/^slice of /.test(name) && /\b(?:half (?:a|the)|half)\s+$/.test(before)) qty = 4;
+    // "an entire bag of chips": a big bag, about 4 small ones.
+    else if (/^(?:chips|popcorn|candy|cookies?)$/.test(name) && /\b(?:(?:whole|entire|full|family[- ]size|big|large) (?:bag|sleeve|box|pack)|(?:a )?sleeve) of\s+$/.test(before)) { qty = 4; bigBag = true; }
+    found.push({ name, kcal: kcal * qty, protein: protein * qty, qty, at: m.index, ...(bigBag ? { bigBag } : {}) });
     t = t.replace(m[0], ' '.repeat(m[0].length)); // keep positions, so items stay in the order they were said
   }
   // A plain salad next to a main dish is a side salad, not a big restaurant salad.
@@ -112,12 +127,16 @@ const FILLER = new Set(('i im i\'m had have ate eat eating eaten just a an the a
   'one two three four five six couple few lot lots any much more less only no not but or').split(' '));
 const fillerOnly = (s) => !String(s).replace(/[^a-z' ]/g, ' ').split(/\s+/).some((w) => w.length >= 3 && !FILLER.has(w));
 // A part of the message ("a big mac", split at "and", commas, "with") where no known dish was found.
+// Small extras on a known dish ("coffee with milk", "yogurt with berries"): not a dish of their own.
+const ADD_IN = /^(?:a little |some |a splash of |a bit of |extra )?(?:oat |almond |whole |skim |soy )?(?:milk|cream|creamer|sugar|honey|berries|blueberries|strawberries|fruit|ice|lemon|syrup|butter|jam|cinnamon|granola|nuts|seeds|salsa|hot sauce|ketchup)[.!]*$/;
+
 export function unknownFood(text) {
   return String(text ?? '').toLowerCase().split(/,|;|&|\+|\band\b|\bwith\b|\bplus\b|\bthen\b/)
-    .some((part) => !parseEatOut(part).length && !fillerOnly(part));
+    .some((part) => !parseEatOut(part).length && !fillerOnly(part) && !ADD_IN.test(part.trim()));
 }
 
 export function describeItem(i) {
   if (i.qty > 1 && /^slice of /.test(i.name)) return `${i.qty} slices of ${i.name.slice(9)}`;
+  if (i.qty === 4 && i.bigBag) return /cookie/.test(i.name) ? 'a sleeve of cookies' : `a big bag of ${i.name}`;
   return `${i.qty > 1 ? `${i.qty} × ` : ''}${i.name}`;
 }

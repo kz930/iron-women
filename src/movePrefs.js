@@ -4,22 +4,24 @@
 
 // Body parts to go easy on, and which moves load them.
 const BODY = {
-  knees: { said: /\b(bad|sore|weak|hurt(?:ing)?|injured|painful|dodgy|bum|old) knees?\b|\bknees? (?:pain|hurts?|injury|injuries|issues?|problems?)\b|\bmy knees? (?:hurt|are bad|is bad|ache)|膝盖?(?:有点|很|好|一直|老是)?(?:疼|痛|酸痛|不舒服|受过伤|受伤|不好)/, moves: /squat|lunge|step-up|wall sit|jumping jacks|high knees|leg press/i, label: 'easy on your knees' },
+  knees: { said: /\b(?:acl|mcl|meniscus|knee (?:surgery|replacement|op(?:eration)?)|patellofemoral|runner'?s knee|torn (?:my )?(?:acl|meniscus))\b|\b(bad|sore|weak|hurt(?:ing)?|injured|painful|dodgy|bum|old) knees?\b|\bknees? (?:pain|hurts?|injury|injuries|issues?|problems?)\b|\bmy knees? (?:hurt|are bad|is bad|ache)|膝盖?(?:有点|很|好|一直|老是)?(?:疼|痛|酸痛|不舒服|受过伤|受伤|不好)/, moves: /squat|lunge|step-up|wall sit|jumping jacks|high knees|leg press/i, label: 'easy on your knees' },
   wrists: { said: /\b(bad|sore|weak|hurt(?:ing)?|injured|painful) wrists?\b|\bwrists? (?:pain|hurts?|injury|issues?|problems?)\b|\bmy wrists? (?:hurt|are bad|is bad|ache)|手腕(?:有点|很|好|一直|老是)?(?:疼|痛|酸痛|不舒服|受过伤|受伤|不好)/, moves: /push-up|plank|mountain climbers|dips/i, label: 'easy on your wrists' },
-  back: { said: /\b(bad|sore|weak|hurt(?:ing)?|injured|painful) (?:lower )?back\b|\b(?:lower )?back (?:pain|hurts?|injury|issues?|problems?)\b|\bmy (?:lower )?back (?:hurts|is bad|aches)|(?:腰|背|后背|腰背)(?:有点|很|好|一直|老是)?(?:疼|痛|酸痛|不舒服|受过伤|受伤|不好)/, moves: /superman|romanian|deadlift|bicycle crunches|bent-over|russian twists|hanging knee raises/i, label: 'easy on your back' },
+  back: { said: /\b(?:herniated|bulging|slipped|ruptured) discs?\b|\bsciatica\b|椎间盘突出|\b(bad|sore|weak|hurt(?:ing)?|injured|painful) (?:lower )?back\b|\b(?:lower )?back (?:pain|hurts?|injury|issues?|problems?)\b|\bmy (?:lower )?back (?:hurts|is bad|aches)|(?:腰|背|后背|腰背)(?:有点|很|好|一直|老是)?(?:疼|痛|酸痛|不舒服|受过伤|受伤|不好)/, moves: /superman|romanian|deadlift|bicycle crunches|bent-over|russian twists|hanging knee raises/i, label: 'easy on your back' },
   shoulders: { said: /\b(bad|sore|weak|hurt(?:ing)?|injured|painful|frozen|dodgy) shoulders?\b|\bshoulders? (?:pain|hurts?|injury|injuries|issues?|problems?)\b|\bmy shoulders? (?:hurts?|are bad|is bad|aches?)|rotator cuff|肩膀?(?:有点|很|好|一直|老是)?(?:疼|痛|酸痛|不舒服|受过伤|受伤|不好)/, moves: /pike push-up|shoulder press|overhead press|\bdips\b|pull-up|pulldown|hanging|shoulder taps|bench press|push-ups?\b/i, label: 'easy on your shoulders' },
   neck: { said: /\b(bad|sore|stiff|weak|hurt(?:ing)?|injured|painful) neck\b|\bneck (?:pain|hurts?|injury|issues?|problems?)\b|\bmy neck (?:hurts|is bad|aches)|(?:脖子|颈椎|颈部)(?:有点|很|好|一直|老是)?(?:疼|痛|酸痛|不舒服|受过伤|受伤|不好)/, moves: /crunch|sit-up|superman|hanging|russian twists/i, label: 'easy on your neck' },
   hips: { said: /\b(bad|sore|weak|hurt(?:ing)?|injured|painful|tight) hips?\b|\bhips? (?:pain|hurts?|injury|issues?|problems?)\b|\bmy hips? (?:hurts?|are bad|is bad|aches?)|(?:髋|髋部|胯)(?:有点|很|好|一直|老是)?(?:疼|痛|酸痛|不舒服|受过伤|受伤|不好)/, moves: /lunge|step-up|high knees|mountain climbers|lateral band walks|jumping jacks/i, label: 'easy on your hips' },
-  ankles: { said: /\b(bad|sore|weak|hurt(?:ing)?|injured|painful|sprained|twisted|rolled) ankles?\b|\bankles? (?:pain|hurts?|injury|injuries|issues?|problems?|sprain)\b|\bmy ankles? (?:hurts?|are bad|is bad|aches?)|脚踝(?:有点|很|好|一直|老是)?(?:疼|痛|酸痛|不舒服|受过伤|受伤|不好)/, moves: /jumping jacks|high knees|lunge|step-up|mountain climbers/i, label: 'easy on your ankles' },
+  ankles: { said: /\b(?:plantar fasci\w*|achilles\w*|shin splints?|heel pain|bad feet|sore feet|flat feet)\b|\b(bad|sore|weak|hurt(?:ing)?|injured|painful|sprained|twisted|rolled) ankles?\b|\bankles? (?:pain|hurts?|injury|injuries|issues?|problems?|sprain)\b|\bmy ankles? (?:hurts?|are bad|is bad|aches?)|脚踝(?:有点|很|好|一直|老是)?(?:疼|痛|酸痛|不舒服|受过伤|受伤|不好)/, moves: /jumping jacks|high knees|lunge|step-up|mountain climbers/i, label: 'easy on your ankles' },
+  // Diastasis recti (ab separation): no crunches, planks or hard core moves until a physio says OK.
+  diastasis: { said: /\bdiastasis(?: recti)?\b|\b(?:ab|abdominal|tummy|stomach) (?:separation|gap)\b|腹直肌分离/, moves: /crunch|sit-up|v-up|plank|twist|knee raises|hanging|mountain climbers|russian|dead bugs|leg raises|bicycle/i, label: 'gentle on your core (ab separation)' },
   // Pregnancy and after a birth: no jumping, crunches, twists, lying face down or heavy hinging.
-  pregnancy: { said: /\b(?:i'?m|i am|im)\s+(?:\d+\s+(?:weeks?|months?)\s+)?pregnant\b|\bpregnant\b|\bexpecting a baby\b|怀孕|孕期|孕妇/, moves: /jump|burpee|high knees|mountain climbers|crunch|sit-up|twist|knee raises|v-up|superman|snow angels|prone|plank|deadlift|romanian|bench press|floor press|dead bugs|bridge|pull-up|hanging/i, label: 'safe for pregnancy' },
+  pregnancy: { said: /^(?!.*\b(?:trying to (?:get|become) pregnant|want to (?:get|be|become) pregnant|ttc|trying to conceive|not pregnant|might be pregnant|could be pregnant|am i pregnant)\b|.*(?:备孕|想怀孕|没怀孕))(?:.*?)(?:\b(?:i'?m|i am|im)\s+(?:\d+\s+(?:weeks?|months?)\s+)?(?:pregnant|pregant|pregnat|pregnent|preggo|preggers|prego)\b|\b(?:pregnant|pregant|pregnat|pregnent)\b|\bexpecting a baby\b|怀孕|孕期|孕妇)/, moves: /jump|burpee|high knees|mountain climbers|crunch|sit-up|twist|knee raises|v-up|superman|snow angels|prone|plank|deadlift|romanian|bench press|floor press|dead bugs|bridge|pull-up|hanging/i, label: 'safe for pregnancy' },
   postpartum: { said: /\b(?:just|recently) had (?:a|my|the) baby\b|\bhad (?:a|my) baby (?:\d+|a few|two|three|six) (?:weeks?|months?) ago\b|\bpost[- ]?partum\b|\bgave birth\b|\bc-section\b|产后|坐月子|刚生/, moves: /jump|burpee|high knees|mountain climbers|crunch|sit-up|twist|knee raises|v-up|plank|hanging/i, label: 'gentle after your baby' },
 };
 // Not moves to drop: a reason to slow down. Told apart in the reply.
 export const LIFE_STAGE = ['pregnancy', 'postpartum'];
 
 // "my knees are fine now", "膝盖好了": that limit can go.
-const HEALED = /\b(?:(?:is|are|feels?|feel|getting|got)\s+)?(?:fine|better|healed|recovered|okay|ok|good|all good)\s+now\b|\b(?:is|are) (?:healed|recovered|fine)\b|\bno longer (?:hurts?|sore|weak|injured)|\bdoesn'?t hurt (?:any ?more)?|好了|没事了|恢复了|不疼了|不痛了/;
+const HEALED = /\b(?:(?:is|are|feels?|feel|getting|got)\s+)?(?:fine|better|healed|recovered|okay|ok|good|all good)\s+now\b|\b(?:is|are) (?:healed|recovered|fine)\b|\bno longer (?:hurts?|sore|weak|injured)|\bdoesn'?t hurt (?:any ?more)?|^(?:forget|remove|clear|delete|drop) (?:about )?(?:my |the )?(?=(?:knees?|back|lower back|shoulders?|hips?|ankles?|neck|wrists?|feet|foot|elbows?|core)(?: limits?)?$)|好了|没事了|恢复了|不疼了|不痛了/;
 const NOT_PREGNANT = /\b(?:no longer|not) pregnant\b|\bpregnancy off\b|\bpostpartum off\b|不再怀孕/;
 // "so sore from yesterday": normal muscle soreness, not an injury.
 export const SORE = /\b(?:sore|doms|achy|aching)\b|酸痛|好酸|肌肉酸|浑身酸|全身酸/;
@@ -31,11 +33,11 @@ export const SORE = /\b(?:sore|doms|achy|aching)\b|酸痛|好酸|肌肉酸|浑�
 const AREA = {
   knees: /\bknees?\b|膝/, back: /\b(?:lower )?back\b|腰|背/, core: /\bcore\b|\babs\b|核心|腹/, shoulders: /\bshoulders?\b|肩/,
   hips: /\bhips?\b|髋|胯/, ankles: /\bankles?\b|脚踝/, neck: /\bneck\b|脖子|颈/,
-  legs: /\blegs?\b|\bthighs?\b|腿|下肢/, glutes: /\bglutes?\b|\bbutt\b|\bbooty\b|臀/, arms: /\barms?\b|\bupper body\b|手臂|胳膊|上肢|上半身/,
+  legs: /\blegs?\b|\bthighs?\b|腿|下肢/, glutes: /\bglutes?\b|\bbutt\b|\bbooty\b|\bbum\b|臀/, arms: /\barms?\b|\bupper body\b|手臂|胳膊|上肢|上半身/,
 };
 const JOINTS = ['knees', 'back', 'hips', 'ankles', 'neck', 'shoulders'];
 const WEAK = /\b(weak|weaker|rehab|recovering)\b|没力|无力|弱|不好|受过伤/;
-const WANT = /\b(strengthen\w*|stronger|strength|build up|tone|toned)\b|加强|强化|练强|力量/;
+const WANT = /\b(strengthen\w*|stronger|strength|build up|tone|toned|bigger|rounder|lift(?:ed)?|grow|firmer)\b|加强|强化|练强|力量/;
 export const MORE_LABEL = { legs: 'leg', glutes: 'glute', arms: 'arm', core: 'core' };
 export const STRENGTHEN = {
   knees: [['Glute bridges', 'reps'], ['Side-lying leg raises (each side)', 'reps'], ['Clamshells (each side)', 'reps']],
@@ -89,6 +91,7 @@ function itemsIn(phrase) {
 
 // Returns null when the text is not about moves, else { avoid, like, cardio, clear, show }.
 export function parseMovePrefs(text) {
+  if (/\b(?:can'?t|cannot|can not|unable to) do (?:a single|one|even one|a) (?:push|pull)[- ]?ups?\b/.test(String(text ?? '').toLowerCase())) return null; // can't do one YET: build up, don't ban
   const t = String(text ?? '').toLowerCase().trim().replace(/[.!]+$/, '');
   if (/^(clear|reset) (my )?moves?( preferences?)?$/.test(t)) return { clear: true };
   if (/^(my )?moves?( preferences?)?$/.test(t)) return { show: true };
@@ -110,6 +113,8 @@ export function parseMovePrefs(text) {
       if (BODY[key] && !res.avoid.includes(key)) res.avoid.push(key);
     } else res.more.push(key);
   }
+  // "quiet workout", "without making noise", "downstairs neighbors": no jumping.
+  if (/\b(?:quiet|without (?:making )?(?:any )?noise|no noise|not (?:too )?loud|downstairs neighbou?rs?|neighbou?rs? (?:below|downstairs)|baby (?:is )?sleeping|thin floors?)\b|安静|不吵|楼下/.test(t) && !res.avoid.includes('jumping')) res.avoid.push('jumping');
   // Then each clause: "no jumping", "I love squats".
   for (const clause of t.split(/[.;!]|,\s*(?=(?:no|without|skip|avoid|i |more|please)\b)|\bbut\b/)) {
     const c = clause.trim().replace(/\bplease\b/g, '').replace(/\s+/g, ' ').trim();
