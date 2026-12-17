@@ -6,3 +6,11 @@ data/
 node_modules/
 .claude/
 .mcp.json
+
+# Local design work, not part of the app
+redesign/
+.agents/
+.devin/
+.junie/
+.windsurf/
+skills-lock.json
