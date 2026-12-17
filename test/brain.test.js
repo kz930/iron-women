@@ -860,7 +860,7 @@ test('round 7: bare minutes, staples, extras, skipped meals, period day, races, 
   assert.notEqual(chat()('i skipped my workout today').intent, 'ask_move_minutes');
   assert.match(chat()('ran a half marathon today!!').replies[0], /Run · 137 min/);
   assert.equal(chat()("i'm vegetarian but eat fish").state.food.avoid.diet, 'pescatarian');
-  for (const t of ['i didnt eat breakfast', 'had mcdonalds', 'ive only had 800 calories today', 'im exhausted but want to do something']) assert.equal(chat()(t).intent, 'answer', t);
+  for (const t of ['i didnt eat breakfast', 'had mcdonalds', 'ive only had 800 calories today', 'i ate like 800 calories today', 'I had about 1500 calories today', 'im exhausted but want to do something']) assert.equal(chat()(t).intent, 'answer', t);
   assert.equal(chat()('i only eat 800 calories').intent, 'food_safety_lowcal');
   const h = chat(); h("5'5 150 28");
   assert.equal(h('pace faster').intent, 'pace_none');
