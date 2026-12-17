@@ -155,6 +155,21 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
   const fridgePage = fs.readFileSync(new URL('../public/fridge.html', import.meta.url), 'utf8');
   const listPage = fs.readFileSync(new URL('../public/list.html', import.meta.url), 'utf8');
   const mePage = fs.readFileSync(new URL('../public/me.html', import.meta.url), 'utf8');
+  // The home page's style, script and picture files (public/site). Only files found here at start are served.
+  const SITE_TYPES = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.html': 'text/html; charset=utf-8' };
+  const siteFiles = new Map();
+  const siteRoot = new URL('../public/site/', import.meta.url);
+  (function walk(dir, prefix) {
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (e.isDirectory()) walk(new URL(`${e.name}/`, dir), `${prefix}${e.name}/`);
+      else {
+        const type = SITE_TYPES[e.name.slice(e.name.lastIndexOf('.'))];
+        if (type) siteFiles.set(`/${prefix}${e.name}`, { body: fs.readFileSync(new URL(e.name, dir)), type });
+      }
+    }
+  })(siteRoot, '');
   // The fridge feature runs only on Nebius Token Factory (open models). Other AI keys don't count.
   const nebius = config.llmProvider === 'nebius' ? { fetchImpl, apiKey: config.llmApiKey, baseUrl: config.llmBaseUrl, model: config.llmModel } : {};
 
@@ -775,6 +790,11 @@ export function createApp({ config, store, fetchImpl = fetch, now = () => new Da
     };
     try {
       if (req.method === 'GET' && url.pathname === '/') return send(200, renderPage(), 'text/html; charset=utf-8');
+      if (req.method === 'GET' && siteFiles.has(url.pathname)) {
+        const f = siteFiles.get(url.pathname);
+        res.writeHead(200, { 'Content-Type': f.type, 'Cache-Control': 'public, max-age=3600' });
+        return res.end(f.body);
+      }
       if (req.method === 'GET' && url.pathname === '/api/health') return send(200, { ok: true, service: 'iron-women' });
       if (req.method === 'GET' && url.pathname === '/api/turns') return send(200, { turns: store.lastTurns(5) });
       if (req.method === 'GET' && url.pathname === '/sample') {

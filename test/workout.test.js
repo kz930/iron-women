@@ -125,3 +125,23 @@ test('warm-up and cool-down moves on the page come with how-to for the timer', a
   assert.ok(page.warmup.every((x) => x.sec > 0 && x.steps.length === 3 && x.demo));
   assert.ok(page.cooldown.every((x) => x.steps.length === 3));
 });
+
+test('the home page and its own style files are served; nothing outside them is', async () => {
+  const { app } = setup();
+  const http = await import('node:http');
+  const server = http.createServer(app.http).listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const home = await (await fetch(`${base}/`)).text();
+    assert.ok(home.includes('Fitness coach'), 'new home page');
+    assert.ok(!home.includes('{{'), 'every placeholder is filled');
+    for (const p of ['/assets/system.css', '/assets/system.js', '/assets/moments/liquid-type/moment.js', '/favicon.svg', '/share.jpg', '/credits.html']) {
+      const r = await fetch(base + p);
+      assert.equal(r.status, 200, p);
+    }
+    assert.match((await fetch(`${base}/assets/system.css`)).headers.get('content-type'), /text\/css/);
+    for (const p of ['/assets/../../src/app.js', '/assets/%2e%2e/%2e%2e/.env', '/site/index.html', '/assets/nope.css']) {
+      assert.notEqual((await fetch(base + p)).status, 200, p);
+    }
+  } finally { server.close(); }
+});
