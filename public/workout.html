@@ -3,22 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#4e2e1d">
+<meta name="theme-color" content="#1d2530">
 <title>Your workout · Iron Women</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&display=swap" rel="stylesheet">
 <meta name="description" content="Your Iron Women workout, one move at a time.">
 <style>
   :root {
-    --ink:#2a1d16; --muted:#75645a; --bg:#f6f0e9; --card:#fffdfa; --line:#eadfd3;
-    --brand:#6b4129; --brand-2:#b07a52; --brand-soft:#f1e4d6; --good:#1f7a4d; --good-soft:#e3f3ea; --warn:#fff4df; --warn-ink:#8a5a00;
+    --ink:#1d2530; --muted:#5a6270; --bg:#f3f1ec; --card:#ffffff; --line:#e2ded5;
+    --brand:#2c5877; --brand-2:#4f7fa3; --brand-soft:#e3ebf1; --good:#1f7a4d; --good-soft:#e3f3ea; --warn:#fff4df; --warn-ink:#8a5a00;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; }
-  body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
+  body { font-family: "Geist",system-ui,-apple-system,"Segoe UI",sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
   .screen { max-width: 560px; margin: 0 auto; min-height: 100%; display: flex; flex-direction: column; }
   .hidden { display: none !important; }
 
   /* Header */
-  .hero { background: linear-gradient(135deg, #4e2e1d 0%, #8a5a3b 100%); color: #fff; padding: 28px 22px 26px; border-radius: 0 0 28px 28px; }
+  .hero { background: linear-gradient(135deg, #1d2530 0%, #3d6b8c 100%); color: #fff; padding: 28px 22px 26px; border-radius: 0 0 28px 28px; }
   .brand { font-size: .75rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; opacity: .85; }
   .hero h1 { font-size: 1.9rem; line-height: 1.15; margin: 8px 0 14px; letter-spacing: -.02em; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -36,7 +37,7 @@
   .note b { color: var(--ink); }
 
   /* Bottom action */
-  .dock { position: fixed; left: 0; right: 0; bottom: 0; padding: 14px 18px calc(16px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--bg) 70%, rgba(246,240,233,0)); }
+  .dock { position: fixed; left: 0; right: 0; bottom: 0; padding: 14px 18px calc(16px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--bg) 70%, rgba(243,241,236,0)); }
   .dock-inner { max-width: 524px; margin: 0 auto; display: flex; gap: 10px; }
   .btn { flex: 1; border: 0; border-radius: 18px; padding: 17px 18px; font-size: 1.08rem; font-weight: 700; cursor: pointer; font-family: inherit; }
   .btn-primary { background: var(--ink); color: #fff; }
