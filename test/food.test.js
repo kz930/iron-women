@@ -309,3 +309,14 @@ test('home page: "Try a sample workout" opens a real workout page, and DONE on i
   assert.match(await (await fetch(base + '/')).text(), /Try a sample workout/);
   srv.close();
 });
+
+test('one of something reads singular: "1 banana", not "1 bananas"', async () => {
+  const { recipeDetail, formatRecipe, RECIPE_LIST } = await import('../src/food.js');
+  const bad = [];
+  for (const r of RECIPE_LIST) {
+    for (const line of recipeDetail(r.id).ingredients) if (/^(1|½|⅓|¼|¾) (bananas|apples|tomatoes|carrots|potatoes|tortillas)\b/.test(line)) bad.push(`${r.id}: ${line}`);
+    if (/• (1|½|⅓|¼|¾) (bananas|apples|tomatoes|carrots|potatoes|tortillas)\b/.test(formatRecipe(r))) bad.push(`${r.id}: text`);
+  }
+  assert.deepEqual(bad, []);
+  assert.ok(recipeDetail('overnight-oats').ingredients.includes('1 banana'));
+});

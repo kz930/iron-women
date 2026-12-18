@@ -27,24 +27,24 @@ const INGREDIENTS = {
   pita: { label: 'pita bread', section: 'Grains & bread', re: /pita/ },
   oats: { label: 'rolled oats', section: 'Grains & bread', re: /\boats?\b|oatmeal/ },
   bread: { label: 'whole-grain bread', section: 'Grains & bread', re: /bread|toast/ },
-  tortilla: { label: 'tortillas', section: 'Grains & bread', re: /tortillas?|wraps?\b/ },
-  potato: { label: 'potatoes', section: 'Produce', re: /(?<!sweet )potato(es)?/ },
+  tortilla: { label: 'tortillas', one: 'tortilla', section: 'Grains & bread', re: /tortillas?|wraps?\b/ },
+  potato: { label: 'potatoes', one: 'potato', section: 'Produce', re: /(?<!sweet )potato(es)?/ },
   sweet_potato: { label: 'sweet potato', section: 'Produce', re: /sweet potato(es)?/ },
   spinach: { label: 'spinach', section: 'Produce', re: /spin[ai]?ch|kale|greens/ },
   broccoli: { label: 'broccoli', section: 'Produce', re: /broc+ol+i/ },
   pepper: { label: 'bell pepper', section: 'Produce', re: /bell peppers?|\bpeppers?\b|capsicum/ },
-  carrots: { label: 'carrots', section: 'Produce', re: /carrots?/ },
+  carrots: { label: 'carrots', one: 'carrot', section: 'Produce', re: /carrots?/ },
   onion: { label: 'onion', section: 'Produce', re: /onions?/ },
   garlic: { label: 'garlic', section: 'Produce', re: /garlic/ },
-  tomato: { label: 'tomatoes', section: 'Produce', re: /tomato(es)?(?! sauce)/ },
+  tomato: { label: 'tomatoes', one: 'tomato', section: 'Produce', re: /tomato(es)?(?! sauce)/ },
   cucumber: { label: 'cucumber', section: 'Produce', re: /cucumbers?/ },
   zucchini: { label: 'zucchini', section: 'Produce', re: /zuc+h?ini|courgettes?/ },
   mushrooms: { label: 'mushrooms', section: 'Produce', re: /mushro+ms?/ },
   lettuce: { label: 'lettuce', section: 'Produce', re: /lettuce|salad greens|\bsalads?\b(?! dressing)|cabbage/ },
   avocado: { label: 'avocado', section: 'Produce', re: /av[ao]cados?/ },
-  banana: { label: 'bananas', section: 'Produce', re: /bananas?/ },
+  banana: { label: 'bananas', one: 'banana', section: 'Produce', re: /bananas?/ },
   berries: { label: 'berries (fresh or frozen)', section: 'Produce', re: /berr(y|ies)/ },
-  apple: { label: 'apples', section: 'Produce', re: /apples?/ },
+  apple: { label: 'apples', one: 'apple', section: 'Produce', re: /apples?/ },
   lemon: { label: 'lemon', section: 'Produce', re: /lemons?|limes?/ },
   frozen_veg: { label: 'frozen mixed vegetables', section: 'Produce', re: /frozen (veg|vegetables|peas)|mixed veg|\bpeas\b/ },
   beans: { label: 'canned black beans', section: 'Pantry', re: /black beans|\bbeans\b/ },
@@ -271,6 +271,8 @@ const KCAL = {
 for (const r of RECIPES) r.kcal = KCAL[r.id];
 const BY_ID = Object.fromEntries(RECIPES.map((r) => [r.id, r]));
 export const labelOf = (k) => INGREDIENTS[k]?.label ?? k;
+// "1 banana", "½ tomato" (not "1 bananas"): singular when the amount is one or less.
+const ingName = (k, amt) => (/^(1|½|⅓|¼|¾)$/.test(String(amt).trim()) && INGREDIENTS[k]?.one) || INGREDIENTS[k].label;
 
 // Does free text (an AI-written recipe) use a food they avoid? Checks diet, named foods and their own words.
 const DIET_WORDS = {
@@ -451,7 +453,7 @@ export function formatRecipe(r, have = [], { hide = false } = {}) {
     ...(have.length && yes.length ? [`✅ You have: ${yes.join(', ')}`] : []),
     ...(have.length && need.length ? [`🛒 You'd also need: ${need.join(', ')}`] : []),
     'Ingredients:',
-    ...r.ing.map(([k, amt]) => `• ${amt} ${label(k)}${swaps[k] ? ` (instead of ${INGREDIENTS[k].label})` : ''}`),
+    ...r.ing.map(([k, amt]) => `• ${amt} ${ingName(swaps[k] ?? k, amt)}${swaps[k] ? ` (instead of ${INGREDIENTS[k].label})` : ''}`),
     ...(r.staples.length ? [`• plus: ${r.staples.join(', ')}`] : []),
     'Steps:',
     ...r.steps.map((s, i) => `${i + 1}. ${swapWords(s, swaps)}`),
@@ -659,7 +661,7 @@ export function recipeDetail(id, { hide = false, zh = false } = {}) {
   return {
     id: r.id, meal: r.meal, icon: MEAL_ICON[r.meal], name: cn?.name ?? r.name, min: r.min,
     kcal: hide ? null : r.kcal, protein: hide ? null : r.protein,
-    ingredients: r.ing.map(([k, amt]) => (cn ? `${INGREDIENTS_ZH[k] ?? INGREDIENTS[k].label} ${amountZh(amt)}` : `${amt} ${INGREDIENTS[k].label}`)),
+    ingredients: r.ing.map(([k, amt]) => (cn ? `${INGREDIENTS_ZH[k] ?? INGREDIENTS[k].label} ${amountZh(amt)}` : `${amt} ${ingName(k, amt)}`)),
     staples: cn ? r.staples.map((x) => STAPLES_ZH[x] ?? x) : r.staples,
     steps: cn?.steps ?? r.steps,
   };
